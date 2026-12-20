@@ -1,0 +1,9 @@
+## Interface: 120107, 120200
+## Title: Furied LFG
+## Notes: Improvements to the Group Finder (LFG) system.
+## Author: davidcooper1
+## Version: 0.1.0
+## SavedVariables: FuriedLFGDB
+## Category: User Interface
+
+Core.lua
