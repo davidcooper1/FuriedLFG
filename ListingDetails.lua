@@ -1,6 +1,6 @@
 local addonName, ns = ...
 
--- A side panel to the right of the Group Finder that shows the selected
+-- A panel inside the Group Finder, right of the search results, that shows the selected
 -- Dungeons listing: its name, the dungeon, and who fills the Tank, Healer and
 -- three DPS slots.
 --
@@ -8,7 +8,7 @@ local addonName, ns = ...
 -- LFGListSearchPanel_UpdateResults with hooksecurefunc, which every
 -- selection change goes through (select, clear, delist, new search).
 
-local PANEL_WIDTH = 250
+local PANEL_WIDTH = 250 -- extra width added to the Group Finder window
 local ICON_SIZE = 32
 local EMPTY_ATLAS = "communities-icon-addgroupplus"
 local NOT_FILLED_TEXT = "Not filled"
@@ -127,18 +127,34 @@ local function CreateSection(parent, title, numSlots)
 	return section
 end
 
-local function CreatePanel()
-	local frame = CreateFrame("Frame", "FuriedLFGListingDetails", LFGListFrame.SearchPanel, "ButtonFrameTemplate")
-	frame:SetSize(PANEL_WIDTH, PVEFrame:GetHeight())
-	frame:SetPoint("TOPLEFT", PVEFrame, "TOPRIGHT", 2, 0)
-	frame:SetFrameStrata(PVEFrame:GetFrameStrata())
-	frame:EnableMouse(true)
-	ButtonFrameTemplate_HidePortrait(frame)
-	ButtonFrameTemplate_HideButtonBar(frame)
-	frame.CloseButton:Hide()
-	frame:SetTitle("Listing Details")
+-- The Group Finder window is widened by PANEL_WIDTH while the panel is shown
+-- and set back to Blizzard's base width when it hides. Blizzard itself sets
+-- PVEFrame's width per tab in PVEFrame_ShowFrame, before the tab's panels are
+-- shown, so our OnShow runs after it and wins.
+local function GetWideWidth()
+	return PVE_FRAME_BASE_WIDTH + PANEL_WIDTH
+end
 
-	local inset = frame.Inset
+local function WidenGroupFinder()
+	if PVEFrame:GetWidth() ~= GetWideWidth() then
+		PVEFrame:SetWidth(GetWideWidth())
+	end
+end
+
+local function RestoreGroupFinder()
+	if PVEFrame:GetWidth() == GetWideWidth() then
+		PVEFrame:SetWidth(PVE_FRAME_BASE_WIDTH)
+	end
+end
+
+local function CreatePanel()
+	-- An inset in the space the wider window adds, right of the search
+	-- results, matching the Group Finder's own left inset.
+	local frame = CreateFrame("Frame", "FuriedLFGListingDetails", LFGListFrame.SearchPanel, "InsetFrameTemplate")
+	frame:SetPoint("TOPLEFT", PVEFrame, "TOPLEFT", PVE_FRAME_BASE_WIDTH + 2, -24)
+	frame:SetPoint("BOTTOMRIGHT", PVEFrame, "BOTTOMRIGHT", -6, 4)
+
+	local inset = frame
 	local width = PANEL_WIDTH - 40
 
 	frame.Header = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
@@ -168,8 +184,10 @@ local function CreatePanel()
 	frame.Message:SetJustifyH("LEFT")
 
 	frame:SetScript("OnShow", function()
+		WidenGroupFinder()
 		ns.UpdateListingDetails()
 	end)
+	frame:SetScript("OnHide", RestoreGroupFinder)
 	return frame
 end
 
@@ -246,6 +264,7 @@ function ns.UpdateListingDetails()
 		return
 	end
 	panel:Show()
+	WidenGroupFinder()
 
 	local resultID = LFGListFrame.SearchPanel.selectedResult
 	if not resultID then
