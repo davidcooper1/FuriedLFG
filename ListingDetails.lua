@@ -259,7 +259,9 @@ function ns.UpdateListingDetails()
 	if not panel then
 		return
 	end
-	if LFGListFrame.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+	-- SearchPanel.categoryID, not CategorySelection.selectedCategory: Browse Groups
+	-- from a listed group sets only the search panel's category.
+	if LFGListFrame.SearchPanel.categoryID ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
 		panel:Hide()
 		return
 	end
