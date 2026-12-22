@@ -33,6 +33,42 @@ local function OnSearchPanelUpdateButtonStatus(panel)
 	panel.BackToGroupButton:Show()
 end
 
+-- Blizzard's LFGListFrame_IsPanelValid treats every panel except the
+-- applicant list as invalid while the group is listed, and
+-- LFGListFrame_FixPanelValid runs on LFG_LIST_ACTIVE_ENTRY_UPDATE and
+-- LFG_LIST_AVAILABILITY_UPDATE. Those fire while a non-leader is browsing, so
+-- the search panel gets swapped back to the applicant list. Remember that the
+-- player chose to browse, and put the search panel back after such a swap.
+--
+-- Restoring calls LFGListFrame_SetActivePanel from addon code, which taints
+-- LFGListFrame.activePanel until the next panel change made by a click.
+local browsing = false
+
+local function OnSearchPanelShow()
+	browsing = IsListedNonLeader()
+end
+
+local function StopBrowsing()
+	browsing = false
+end
+
+local function OnFixPanelValid(lfgFrame)
+	if not browsing then
+		return
+	end
+	local searchPanel = lfgFrame.SearchPanel
+	if not IsListedNonLeader()
+		-- A tab switch (PvE/PvP) changes baseFilters; let Blizzard handle it.
+		or lfgFrame.baseFilters ~= searchPanel.preferredFilters then
+		browsing = false
+		return
+	end
+	if lfgFrame.activePanel == lfgFrame.ApplicationViewer then
+		ns.Debug("kept the search panel open after a panel reset")
+		LFGListFrame_SetActivePanel(lfgFrame, searchPanel)
+	end
+end
+
 local hooked = false
 local function InstallHooks()
 	if hooked or not LFGListFrame then
@@ -41,6 +77,10 @@ local function InstallHooks()
 	hooked = true
 	hooksecurefunc("LFGListApplicationViewer_UpdateInfo", OnApplicationViewerUpdateInfo)
 	hooksecurefunc("LFGListSearchPanel_UpdateButtonStatus", OnSearchPanelUpdateButtonStatus)
+	hooksecurefunc("LFGListFrame_FixPanelValid", OnFixPanelValid)
+	LFGListFrame.SearchPanel:HookScript("OnShow", OnSearchPanelShow)
+	LFGListFrame.SearchPanel.BackToGroupButton:HookScript("OnClick", StopBrowsing)
+	LFGListFrame:HookScript("OnHide", StopBrowsing)
 	ns.Debug("listed search hooks installed")
 end
 
