@@ -10,8 +10,6 @@ local Data = ns.Data
 local Filters = {}
 ns.Filters = Filters
 
--- True when a server filter changed since the last search.
-Filters.stale = false
 -- Key range of the preset being typed into the search box, for example "10-14".
 Filters.pendingSearch = nil
 
@@ -53,7 +51,6 @@ end
 
 local function SaveServer(server)
 	C_LFGList.SaveAdvancedFilter(server)
-	Filters.stale = true
 	ns.Refresh()
 end
 

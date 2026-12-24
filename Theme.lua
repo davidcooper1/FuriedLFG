@@ -109,6 +109,27 @@ function UI.ActionButton(parent, text, width, onClick)
 	return button
 end
 
+-- The refresh button that Blizzard has next to its search box.
+function UI.RefreshButton(parent, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetSize(32, 32)
+	button:SetNormalTexture("Interface\\Buttons\\UI-SquareButton-Up")
+	button:SetPushedTexture("Interface\\Buttons\\UI-SquareButton-Down")
+	button:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+	button.Icon = button:CreateTexture(nil, "ARTWORK", nil, 5)
+	button.Icon:SetTexture("Interface\\Buttons\\UI-RefreshButton")
+	button.Icon:SetSize(16, 16)
+	button.Icon:SetPoint("CENTER", -1, 0)
+	button:SetScript("OnMouseDown", function(self) self.Icon:SetPoint("CENTER", -2, -1) end)
+	button:SetScript("OnMouseUp", function(self) self.Icon:SetPoint("CENTER", -1, 0) end)
+	button:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		onClick(self)
+	end)
+	UI.Tooltip(button, LFG_LIST_SEARCH_AGAIN)
+	return button
+end
+
 -- Blizzard's grey button, for toggles and small actions.
 function UI.GreyButton(parent, width, height, onClick)
 	local button = CreateFrame("Button", nil, parent, "UIMenuButtonStretchTemplate")

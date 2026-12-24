@@ -27,7 +27,6 @@ end
 
 function SearchPane.Search()
 	local panel = GetSearchPanel()
-	Filters.stale = false
 	expandedID = nil
 	panel.SearchBox:ClearFocus()
 	LFGListSearchPanel_DoSearch(panel)
@@ -390,11 +389,9 @@ function SearchPane.Update()
 	local pending = Filters.pendingSearch
 	pane.Hint:SetShown(pending ~= nil)
 	pane.Hint.Text:SetText(pending and ("Click the search box, type |cffffd100%s|r and press Enter."):format(pending) or "")
-	pane.Search:SetText(Filters.stale and "Search again" or REFRESH)
 end
 
 function SearchPane.OnSearchStarted()
-	Filters.stale = false
 	Filters.pendingSearch = nil
 	pane.hasSearched = true
 	expandedID = nil
@@ -408,10 +405,10 @@ function SearchPane.Create(parent)
 	-- Blizzard's search box is anchored to this strip by SplitPane.lua.
 	pane.BoxAnchor = CreateFrame("Frame", nil, pane)
 	pane.BoxAnchor:SetPoint("TOPLEFT", 14, -8)
-	pane.BoxAnchor:SetPoint("TOPRIGHT", -112, -8)
+	pane.BoxAnchor:SetPoint("TOPRIGHT", -38, -8)
 	pane.BoxAnchor:SetHeight(22)
-	pane.Search = UI.ActionButton(pane, REFRESH, 98, SearchPane.Search)
-	pane.Search:SetPoint("TOPRIGHT", -8, -8)
+	pane.Search = UI.RefreshButton(pane, SearchPane.Search)
+	pane.Search:SetPoint("LEFT", pane.BoxAnchor, "RIGHT", 1, 0)
 
 	pane.Chips = CreateFrame("Frame", nil, pane)
 	pane.Chips:SetPoint("TOPLEFT", 8, -36)

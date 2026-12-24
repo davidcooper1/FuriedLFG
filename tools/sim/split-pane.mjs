@@ -55,6 +55,13 @@ export default async (S, run) => {
   step(`click ${group(1)}`);
   step('wait 0.3');
   shot('2-expanded.png');
+  // Enter in the search box and the refresh button search
+  step('secure FLFG_BEFORE = FLFG_DEMO.searches');
+  step('click LFGListFrame.SearchPanel.SearchBox'); step('key ENTER'); step('wait 1');
+  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1 and not LFGListFrame.SearchPanel.SearchBox:HasFocus()');
+  step(`click ${NS}.Search.Search`); step('wait 1');
+  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 2');
+  step(`click ${group(1)}`); step('wait 0.3');
   // Names start at the same place in every group, and the longest spec fits before them
   step(`secure FLFG_LEFT = ${group(1)}.Details.Members[1].Name:GetLeft()`);
   for (const id of [2, 3]) {
@@ -204,6 +211,7 @@ export default async (S, run) => {
   step(`click ${F}.Slider`); step('wait 0.3');
   step('expect #C_LFGList.GetAdvancedFilter().activities == 3');
   step('expect C_LFGList.GetAdvancedFilter().needsDamage');
+  step(`expect ${F}.Search:GetText() == "Search"`);
   shot('5-filters.png');
   step(`lua FuriedLFGSplitPane.Filters.Scroll:SetVerticalScroll(FuriedLFGSplitPane.Filters.Scroll:GetVerticalScrollRange())`);
   step('wait 0.2');

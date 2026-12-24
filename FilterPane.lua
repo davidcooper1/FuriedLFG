@@ -310,7 +310,7 @@ function FilterPane.Create(parent)
 
 	local clear = UI.ActionButton(pane, "Clear all", 90, Filters.ClearAll)
 	clear:SetPoint("BOTTOMLEFT", 8, 6)
-	pane.Search = UI.ActionButton(pane, "Search again", 110, ns.SearchPane.Search)
+	pane.Search = UI.ActionButton(pane, SEARCH, 110, ns.SearchPane.Search)
 	pane.Search:SetPoint("BOTTOMRIGHT", -8, 6)
 	return pane
 end
