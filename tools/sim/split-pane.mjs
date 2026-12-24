@@ -89,7 +89,10 @@ export default async (S, run) => {
   step(`click ${form}.List`);
   step(`expect ${form}.Message:GetText() == LFG_LIST_MUST_HAVE_NAME`);
   step(`click ${key}.List`); step('wait 0.3');
-  step('click LFGListFrame.EntryCreation.Name'); step('type +14 ToS chill');
+  step(`expect ${form}.title == "+14 Temple of Sethraliss"`);
+  step('expect LFGListFrame.EntryCreation.Name.Instructions:GetText():find("Up")');
+  step('expect not LFGListFrame.EntryCreation.Name:HasFocus()');
+  step('click LFGListFrame.EntryCreation.Name'); step('type +14 Temple of Sethraliss');
   shot('9-list-party-key.png');
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1007 and FLFG_DEMO.created.generalPlaystyle == 2');
@@ -151,7 +154,8 @@ export default async (S, run) => {
   step(`expect ${F}.Push.range == "12-14"`);
   shot('7-preset.png');
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
-  step('type 12-14'); step('key ENTER'); step('wait 1');
+  step('expect not LFGListFrame.SearchPanel.SearchBox:HasFocus()');
+  step('click LFGListFrame.SearchPanel.SearchBox'); step('type 12-14'); step('key ENTER'); step('wait 1');
   step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1');
   step('expect FLFG_DEMO.searchArgs[6] and FLFG_DEMO.searchArgs[6].minimumRating > 0');
   step(`expect not ${NS}.Search.Hint:IsShown()`);

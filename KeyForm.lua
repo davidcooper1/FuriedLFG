@@ -6,12 +6,16 @@ local addonName, ns = ...
 -- it then fills in the title with a function that addons may not call. So this
 -- form makes the listing itself, from the click on its button. The title field
 -- is Blizzard's, moved here by SplitPane.lua, because the game takes the title
--- from that field only and addons cannot write in it.
+-- from that field only and addons cannot write in it. Focusing it from here may
+-- make the game block typing in it, so the player clicks it. The form puts the
+-- title in the field's history, so the up arrow may fill it in; whether the
+-- game allows that is not known until it is tried there. Typing always works.
 
 local UI, Data, Keys = ns.UI, ns.Data, ns.Keys
 local KeyForm = {}
 ns.KeyForm = KeyForm
 
+local MAX_TITLE_LETTERS = 31 -- of Blizzard's title field
 local PLAYSTYLES = { "Learning", "FunRelaxed", "FunSerious", "Expert" }
 
 local form
@@ -20,6 +24,15 @@ local playstyle -- the last one picked
 local function SetMessage(text, color)
 	form.Message:SetText(text)
 	form.Message:SetTextColor(UI.Color(color or "muted"))
+end
+
+-- "+14 Temple of Sethraliss", or "+14 ToS" if the full name does not fit.
+local function GetTitle(key)
+	local title = ("+%d %s"):format(key.level, key.dungeonName)
+	if strlenutf8(title) > MAX_TITLE_LETTERS then
+		title = ("+%d %s"):format(key.level, key.dungeon.short)
+	end
+	return title
 end
 
 local function CreateListing()
@@ -61,14 +74,22 @@ function KeyForm.Open(key)
 	form.Title:SetText(("+%d %s"):format(key.level, key.dungeonName))
 	form.Sub:SetText(key.owner)
 	form.List:Enable()
-	SetMessage(("Put +%d in the title. Edit sets the other requirements later."):format(key.level))
+	SetMessage("Click the title and press the up arrow to fill it in, or type it.")
 	form:Show()
+	local box = LFGListFrame.EntryCreation.Name
+	form.title = GetTitle(key)
+	box:SetHistoryLines(1)
+	box:AddHistoryLine(form.title)
+	box.Instructions:SetText(("Click, press Up for %s"):format(form.title))
 	ns.Refresh()
 end
 
 function KeyForm.Close()
 	if form.key then
 		form.key = nil
+		local box = LFGListFrame.EntryCreation.Name
+		box:SetHistoryLines(0)
+		box.Instructions:SetText(LFG_LIST_ENTER_NAME)
 		form:Hide()
 		ns.Refresh()
 	end

@@ -109,15 +109,11 @@ local function BorrowWidgets()
 	-- The title of a listing for a party member's key.
 	local title = LFGListFrame.EntryCreation.Name
 	if KeyForm.IsOpen() then
-		local isNew = not borrowed[title]
 		Borrow(title, 20, function(box)
 			box:SetParent(KeyForm.frame)
 			box:SetPoint("LEFT", KeyForm.frame.NameAnchor, "LEFT")
 			box:SetPoint("RIGHT", KeyForm.frame.NameAnchor, "RIGHT")
 		end)
-		if isNew then
-			title:SetFocus()
-		end
 	else
 		Return(title)
 	end

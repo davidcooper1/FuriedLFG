@@ -37,7 +37,8 @@ function SearchPane.IsSearching()
 	return GetSearchPanel().searching
 end
 
--- Puts the cursor in the search box for a preset's key range. If the range is
+-- Shows a preset's key range to type in the search box. Addons must not focus
+-- that box: the game may then block the player's own typing in it. If the range is
 -- already typed there, searches right away.
 function SearchPane.SearchForKeys(range)
 	local box = GetSearchPanel().SearchBox
@@ -47,8 +48,6 @@ function SearchPane.SearchForKeys(range)
 		return
 	end
 	Filters.pendingSearch = range
-	box:SetFocus()
-	box:HighlightText()
 	ns.Refresh()
 end
 
@@ -361,7 +360,7 @@ function SearchPane.Update()
 
 	local pending = Filters.pendingSearch
 	pane.Hint:SetShown(pending ~= nil)
-	pane.Hint.Text:SetText(pending and ("Type |cffffd100%s|r above and press Enter."):format(pending) or "")
+	pane.Hint.Text:SetText(pending and ("Click the search box, type |cffffd100%s|r and press Enter."):format(pending) or "")
 	pane.Search:SetText(Filters.stale and "Search again" or REFRESH)
 end
 
