@@ -59,6 +59,53 @@ export default async (S, run) => {
   step('expect LFGListApplicationDialog.resultID == 1');
   step('secure StaticPopupSpecial_Hide(LFGListApplicationDialog)');
 
+  // LibKeystone kept the simulator's empty Ambiguate, so load it again with the one above.
+  // It is not in this repository: copy it to Libs/LibKeystone first (see .pkgmeta).
+  secure('LibStub.minors.LibKeystone = 0');
+  secure(fs.readFileSync(path.join(here, '../../Libs/LibKeystone/LibKeystone.lua'), 'utf8'));
+  step('wait 2.5');
+
+  // Not listed, in a party: list the key of a party member
+  step('secure FLFG_DEMO.applications = {}');
+  step('group 3'); step('wait 0.5');
+  step(`secure for index, message in ipairs({ "14,507,2874", "0,0,2210", "12,501,2455" }) do
+    FLFG_FIRE("CHAT_MSG_ADDON", "LibKS", message, "PARTY", UnitName("party" .. index) .. "-" .. GetRealmName()) end`.replace(/\n\s*/g, ' '));
+  step('wait 0.5');
+  const key = 'FLFG_ROW(FuriedLFGSplitPane.Applicants, function(d) return d.key and d.key.level == 14 end)';
+  visible(`${key}.List`);
+  shot('8-party-keys.png');
+  step(`click ${key}.List`); step('wait 0.3');
+  const form = `${NS}.Applicants.KeyForm`;
+  visible(`${form}.List`);
+  step(`click ${form}.List`);
+  step(`expect ${form}.Message:GetText() == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
+  step(`click ${form}.Style`); step('wait 0.2');
+  secure(`function FLFG_MENU(text)
+    for _, item in ipairs({ Menu.GetManager():GetOpenMenu():GetChildren() }) do
+      if item:IsVisible() and item.fontString and item.fontString:GetText() == text then return item end
+    end
+  end`);
+  step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
+  step(`click ${form}.List`);
+  step(`expect ${form}.Message:GetText() == LFG_LIST_MUST_HAVE_NAME`);
+  step(`click ${key}.List`); step('wait 0.3');
+  step('click LFGListFrame.EntryCreation.Name'); step('type +14 ToS chill');
+  shot('9-list-party-key.png');
+  step(`click ${form}.List`); step('wait 0.2');
+  step('expect FLFG_DEMO.created.activityIDs[1] == 1007 and FLFG_DEMO.created.generalPlaystyle == 2');
+  step(`click ${form}.Cancel`); step('wait 0.3');
+  step(`expect not ${form}:IsShown() and ${NS}.Applicants.Card:IsShown()`);
+  step('expect LFGListFrame.EntryCreation.Name:GetParent() == LFGListFrame.EntryCreation');
+
+  // Blizzard's own form still works from its own button
+  step('click LFGListFrame.SearchPanel.ScrollBox.StartGroupButton'); step('wait 0.3');
+  step('expect LFGListFrame.activePanel == LFGListFrame.EntryCreation');
+  visible('LFGListFrame.EntryCreation.Name');
+  step(`expect not ${NS}:IsVisible()`);
+  step('click LFGListFrame.EntryCreation.CancelButton');
+  step('click LFGListFrame.CategorySelection.FindGroupButton'); step('wait 1');
+  visible(NS);
+
   // Listed: applicants next to the results
   step('secure FLFG_DEMO.applications = {}');
   step('group 1');

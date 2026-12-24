@@ -2,16 +2,22 @@
 ## Title: Furied LFG
 ## Notes: Improvements to the Group Finder (LFG) system.
 ## Author: davidcooper1
-## Version: 0.3.1
+## Version: 0.4.0
 ## SavedVariables: FuriedLFGDB
 ## Category: User Interface
+## OptionalDeps: LibStub, LibKeystone
 
+Libs\LibStub\LibStub.lua
+# Fetched by the packager, see .pkgmeta
+Libs\LibKeystone\LibKeystone.lua
 Core.lua
 ListedSearch.lua
 Theme.lua
 Data.lua
+Keys.lua
 Filters.lua
 SearchPane.lua
+KeyForm.lua
 ApplicantPane.lua
 FilterPane.lua
 SplitPane.lua

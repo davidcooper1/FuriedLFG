@@ -1,13 +1,13 @@
 local addonName, ns = ...
 
 -- Right half of the split pane, first tab. While the group is listed it shows
--- the listing and its applicants. Otherwise it shows the groups I applied to
--- and a card to list my own key.
+-- the listing and its applicants. Otherwise it shows a card to list my own key,
+-- the keys of my party and the groups I applied to.
 --
 -- Edit, Delist, Auto Accept and Start a Group are Blizzard's own buttons,
 -- moved here by SplitPane.lua.
 
-local UI, Data = ns.UI, ns.Data
+local UI, Data, Keys, KeyForm = ns.UI, ns.Data, ns.Keys, ns.KeyForm
 local ApplicantPane = {}
 ns.ApplicantPane = ApplicantPane
 
@@ -34,7 +34,7 @@ local STATUS_TEXT = {
 local function GetExtent(data)
 	if data.kind == "header" then
 		return HEADER_HEIGHT
-	elseif data.kind == "application" then
+	elseif data.kind == "application" or data.kind == "key" then
 		return MEMBER_HEIGHT + 4
 	end
 	local count = #data.applicant.members
@@ -118,7 +118,13 @@ local function CreateRow(row)
 	row.Status:SetWordWrap(true)
 	row.Members = {}
 
-	-- An application of mine
+	row.List = UI.ActionButton(row, "List", 58, function()
+		KeyForm.Open(row.data.key)
+	end)
+	row.List:SetPoint("RIGHT", -6, 0)
+	UI.Tooltip(row.List, function() return row.List.problem end)
+
+	-- An application of mine, or a key of the party
 	row.Art = UI.DungeonIcon(row, 34)
 	row.Art:SetPoint("LEFT", 5, 0)
 	row.Title = UI.Text(row, "GameFontNormal", "gold")
@@ -129,7 +135,7 @@ local function CreateRow(row)
 	row.Sub:SetPoint("RIGHT", -96, 0)
 end
 
-local APPLICATION_PARTS = { "Art", "Title", "Sub" }
+local DUNGEON_PARTS = { "Art", "Title", "Sub" }
 
 local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	line.Role:SetRole(member.role, member.class)
@@ -227,16 +233,29 @@ local function UpdateApplication(row, application)
 	row:SetAlpha(1)
 end
 
+local function UpdateKey(row, key)
+	row.Art:SetDungeon(key.dungeon)
+	row.Title:SetText(("+%d %s"):format(key.level, key.dungeonName))
+	row.Sub:SetText(key.owner .. (key.rating > 0 and "  " .. Data.ColorRating(key.rating) or ""))
+	row.Dismiss:Hide()
+	local problem = Keys.GetProblem(key)
+	row.List:SetEnabled(not problem)
+	row.List.problem = problem
+	row:SetAlpha(1)
+end
+
 local function UpdateRow(row, data)
 	local isHeader = data.kind == "header"
 	local isApplication = data.kind == "application"
+	local isKey = data.kind == "key"
 	row:EnableMouse(false)
 	row.Header:SetShown(isHeader)
 	row.Fill:SetShown(not isHeader)
-	for _, part in ipairs(APPLICATION_PARTS) do
-		row[part]:SetShown(isApplication)
+	for _, part in ipairs(DUNGEON_PARTS) do
+		row[part]:SetShown(isApplication or isKey)
 	end
-	row.Status:SetShown(not isHeader)
+	row.Status:SetShown(not isHeader and not isKey)
+	row.List:SetShown(isKey)
 	if data.kind ~= "applicant" then
 		row.Together:Hide()
 		row.Invite:Hide()
@@ -251,6 +270,8 @@ local function UpdateRow(row, data)
 		row:SetAlpha(1)
 	elseif isApplication then
 		UpdateApplication(row, data.application)
+	elseif isKey then
+		UpdateKey(row, data.key)
 	else
 		UpdateApplicant(row, data.applicant)
 	end
@@ -314,11 +335,25 @@ local function UpdateUnlisted()
 		card.Sub:SetText("Applicants show up here while you search.")
 	end
 
+	local rows, count = {}, 0
+	local keys, without = Keys.GetPartyKeys()
+	if #keys > 0 then
+		tinsert(rows, { kind = "header", text = "Party keys" })
+		for _, key in ipairs(keys) do
+			tinsert(rows, { kind = "key", key = key })
+		end
+	end
+	if #without > 0 then
+		tinsert(rows, { kind = "header", text = "No key known for " .. table.concat(without, ", ") })
+	end
+
 	local applications, problem = Data.GetApplications()
 	if problem then
-		return {}, "Applications are hidden during an active key, a PvP match or a boss fight."
+		return rows, #rows == 0 and "Applications are hidden during an active key, a PvP match or a boss fight." or nil
 	end
-	local rows, count = {}, 0
+	if #rows > 0 and #applications > 0 then
+		tinsert(rows, { kind = "header", text = "My applications" })
+	end
 	for _, application in ipairs(applications) do
 		count = count + (application.status == "applied" and 1 or 0)
 		tinsert(rows, { kind = "application", application = application })
@@ -338,7 +373,11 @@ function ApplicantPane.Update()
 		rows, message, count = UpdateUnlisted()
 	end
 
+	if isListed then
+		KeyForm.Close()
+	end
 	local card = pane.Card
+	card:SetShown(not KeyForm.IsOpen())
 	for _, slot in ipairs(card.Slots) do
 		slot:SetShown(isListed)
 	end
@@ -347,6 +386,7 @@ function ApplicantPane.Update()
 	pane.List:SetRows(rows)
 	local showFooter = isListed and not LFGListUtil_IsEntryEmpowered()
 	pane.Footer:SetShown(showFooter)
+	pane.List:SetPoint("TOPLEFT", KeyForm.IsOpen() and KeyForm.frame or card, "BOTTOMLEFT", 0, -6)
 	pane.List:SetPoint("BOTTOMRIGHT", -4, showFooter and 28 or 8)
 
 	pane.tabLabel = isListed and "Applicants" or "My applications"
@@ -393,6 +433,11 @@ function ApplicantPane.Create(parent)
 	card.Sub:SetPoint("RIGHT", card.Slots[1], "LEFT", -8, 0)
 	card.Need = UI.Text(card, "GameFontHighlightSmall", "white")
 	card.Need:SetPoint("BOTTOMLEFT", 8, 9)
+
+	local form = KeyForm.Create(pane)
+	form:SetPoint("TOPLEFT", 8, -8)
+	form:SetPoint("TOPRIGHT", -8, -8)
+	pane.KeyForm = form
 
 	pane.List = UI.List(pane, { extent = GetExtent, create = CreateRow, update = UpdateRow })
 	pane.List:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6)

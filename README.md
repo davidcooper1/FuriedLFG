@@ -2,13 +2,14 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.3.1)
+## Current state (v0.4.0)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
 - **Split pane for Dungeons.** The Group Finder window is widened, and search results and applicants are shown side by side where Blizzard shows either the search panel or the applicant list. Other categories keep Blizzard's panels.
   - Left: Blizzard's own search box, the active filters as removable chips, sorting (Newest, Rating, Fullest) and the results. Each result shows its five role spots in class colours, the leader's rating and its age. Click a result to see its members, sign up, and see the required rating or item level if the leader set one.
   - Right, first tab: the listing with its open roles, **Edit** and **Delist**, and the applicants. The class-coloured icon is the role they would join as; the small role buttons are other roles they offered, and clicking one switches the role. People who applied together are one entry. People without an open spot are last. While not listed, this tab shows your sign-ups and **Start a Group**.
+  - Party keys: while not listed, the first tab also shows the keystones of your party members, highest first. **List** opens a short form (title and playstyle) that lists that key; you need to lead the group. The game does not let addons write the title, so you type it. Keys come from [LibKeystone](https://github.com/BigWigsMods/LibKeystone): a party member's key is known if they run an addon that includes it, such as BigWigs. Without an authenticator on the account, the game only lets you list your own key.
   - Right, second tab: the filters. Dungeons, party spots, leader rating, playstyle, difficulty and "no other of my class" are Blizzard's own advanced filter, saved with the game and sent with each search. "2 or 3 DPS spots open", "hide flagged leavers", "friends first" and sorting are local. Filters apply to the current results at once; **Search again** asks the server for new ones.
   - Presets: **Weekly vault** (10-14) and **Push keys** (lowest completed key + 1, up to the higher of lowest + 2 and highest + 1). The game does not let addons write in the search box, so a preset puts the cursor there and shows the range to type; Enter searches.
   - While listing data is secret (an active key, a PvP match or a boss fight) the panes say that it is hidden.
@@ -25,6 +26,10 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `ListedSearch.lua`: shows the Browse Groups / Back to Group buttons to non-leaders in a listed group.
 - `Theme.lua`: widget builders for the split pane, made from Blizzard's own templates, atlases and font colours.
 - `Data.lua`: reads results, applications, applicants and season dungeons from the game.
+- `Keys.lua`: asks the party for their keystones through LibKeystone.
+- `KeyForm.lua`: the form that lists a party member's key.
+- `Libs/LibStub`: library loader (public domain).
+- `Libs/LibKeystone`: not in this repository. The packager fetches it (`.pkgmeta`). For a copy without the packager, put `LibKeystone.lua` there or have BigWigs installed.
 - `Filters.lua`: filter state, local filtering and sorting.
 - `SearchPane.lua`, `ApplicantPane.lua`, `FilterPane.lua`: the left pane and the two tabs on the right.
 - `SplitPane.lua`: shows the split pane, sizes the window and moves Blizzard's search box and buttons into it.

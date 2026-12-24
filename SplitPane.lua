@@ -10,8 +10,8 @@ local addonName, ns = ...
 -- box and their Back, Edit, Delist, Auto Accept and Start a Group buttons are
 -- moved into the split pane and keep working as Blizzard wrote them.
 
-local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
-local SearchPane, ApplicantPane, FilterPane = ns.SearchPane, ns.ApplicantPane, ns.FilterPane
+local UI, Data, Filters, Keys = ns.UI, ns.Data, ns.Filters, ns.Keys
+local SearchPane, ApplicantPane, FilterPane, KeyForm = ns.SearchPane, ns.ApplicantPane, ns.FilterPane, ns.KeyForm
 
 local LEFT_WIDTH, RIGHT_WIDTH, GAP = 420, 354, 6
 local PANE_LEFT = 226 -- right edge of the Group Finder's own menu
@@ -42,19 +42,27 @@ local function Borrow(widget, level, place)
 	widget:SetFrameLevel(split:GetFrameLevel() + level)
 end
 
-local function ReturnBorrowed()
-	for widget, entry in pairs(borrowed) do
-		if widget:GetParent() ~= entry.parent then
-			widget:SetParent(entry.parent)
-		end
-		widget:ClearAllPoints()
-		for _, point in ipairs(entry.points) do
-			widget:SetPoint(unpack(point))
-		end
-		widget:SetWidth(entry.width)
-		widget:SetFrameLevel(entry.level)
+local function Return(widget)
+	local entry = borrowed[widget]
+	if not entry then
+		return
 	end
-	wipe(borrowed)
+	if widget:GetParent() ~= entry.parent then
+		widget:SetParent(entry.parent)
+	end
+	widget:ClearAllPoints()
+	for _, point in ipairs(entry.points) do
+		widget:SetPoint(unpack(point))
+	end
+	widget:SetWidth(entry.width)
+	widget:SetFrameLevel(entry.level)
+	borrowed[widget] = nil
+end
+
+local function ReturnBorrowed()
+	for widget in pairs(borrowed) do
+		Return(widget)
+	end
 end
 
 local function BorrowWidgets()
@@ -97,6 +105,22 @@ local function BorrowWidgets()
 		button:SetFrameLevel(split:GetFrameLevel() + level)
 	end)
 	start:SetShown(not C_LFGList.HasActiveEntryInfo())
+
+	-- The title of a listing for a party member's key.
+	local title = LFGListFrame.EntryCreation.Name
+	if KeyForm.IsOpen() then
+		local isNew = not borrowed[title]
+		Borrow(title, 20, function(box)
+			box:SetParent(KeyForm.frame)
+			box:SetPoint("LEFT", KeyForm.frame.NameAnchor, "LEFT")
+			box:SetPoint("RIGHT", KeyForm.frame.NameAnchor, "RIGHT")
+		end)
+		if isNew then
+			title:SetFocus()
+		end
+	else
+		Return(title)
+	end
 end
 
 -- Window size ---------------------------------------------------------------
@@ -171,6 +195,7 @@ local function Deactivate()
 	end
 	active = false
 	split:Hide()
+	KeyForm.Close()
 	ReturnBorrowed()
 	Filters.pendingSearch = nil
 	for _, panel in ipairs({ LFGListFrame.SearchPanel, LFGListFrame.ApplicationViewer }) do
@@ -192,6 +217,7 @@ local function Evaluate()
 	PrepareSearchPanel()
 	if not active then
 		active = true
+		Keys.Request()
 		-- The suggestion list starts out shown until the search text first changes.
 		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
 	end
@@ -282,6 +308,7 @@ local EVENTS = {
 	"LFG_LIST_APPLICANT_LIST_UPDATED",
 	"LFG_LIST_APPLICANT_UPDATED",
 	"LFG_LIST_ACTIVE_ENTRY_UPDATE",
+	"LFG_LIST_ENTRY_CREATION_FAILED",
 	"GROUP_ROSTER_UPDATE",
 	"PARTY_LEADER_CHANGED",
 	"PLAYER_ROLES_ASSIGNED",
@@ -322,6 +349,12 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	end
 	if not active then
 		return
+	end
+	if event == "LFG_LIST_ENTRY_CREATION_FAILED" then
+		KeyForm.OnFailed()
+	end
+	if event == "GROUP_ROSTER_UPDATE" then
+		Keys.Request()
 	end
 	-- Blizzard only passes search results to its search panel while that is the
 	-- active panel. With a listed group the applicant list is.

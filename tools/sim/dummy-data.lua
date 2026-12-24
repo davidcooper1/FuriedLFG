@@ -105,10 +105,17 @@ function L.GetAvailableActivityGroups()
 	return ids
 end
 function L.GetActivityGroupInfo(groupID) return DUNGEONS[groupID - 100] and DUNGEONS[groupID - 100][1], groupID end
-function L.GetAvailableActivities(_, groupID) return groupID and { groupID + 900 } or {} end
+function L.GetAvailableActivities(_, groupID)
+	if groupID then return { groupID + 900 } end
+	local ids = {}
+	for index = 1, #DUNGEONS do ids[index] = 1000 + index end
+	return ids
+end
 function L.GetActivityInfoTable(id) return Activity(id) end
 function L.GetActivityFullName(id) return Activity(id) and Activity(id).fullName or "" end
 function L.GetOwnedKeystoneActivityAndGroupAndLevel() return 1002, 102, 13 end
+function L.IsPlayerAuthenticatedForLFG() return true end
+function L.ListingUsesEndgameEditRestrictions() return false end
 function L.GetAvailableRoles() return true, false, true end
 
 local filter
@@ -172,6 +179,12 @@ function L.GetActiveEntryInfo()
 	} or nil
 end
 function L.IsCensoredActiveEntryUnresolved() return false end
+local CreateListing = L.CreateListing -- still checks who calls it
+function L.CreateListing(data)
+	CreateListing(data)
+	demo.created = data
+	return LFGListFrame.EntryCreation.Name:GetText() ~= ""
+end
 function L.RemoveListing()
 	demo.listed = false
 	FLFG_FIRE("LFG_LIST_ACTIVE_ENTRY_UPDATE")

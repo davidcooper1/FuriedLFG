@@ -92,6 +92,29 @@ function Data.GetDungeon(groupID)
 	return byGroup[groupID]
 end
 
+function Data.GetDungeonByChallenge(challengeID)
+	for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
+		if dungeon.challengeID == challengeID then
+			return dungeon
+		end
+	end
+end
+
+-- The Mythic+ activity of a season dungeon, to list a key for it.
+function Data.GetKeystoneActivity(dungeon)
+	if not dungeon.keystoneActivity then
+		local filter = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE)
+		for _, activityID in ipairs(C_LFGList.GetAvailableActivities(GetDungeonCategory(), dungeon.groupID, filter) or {}) do
+			local activity = C_LFGList.GetActivityInfoTable(activityID)
+			if activity and activity.isMythicPlusActivity then
+				dungeon.keystoneActivity = activityID
+				break
+			end
+		end
+	end
+	return dungeon.keystoneActivity
+end
+
 -- Range to push: from one above the lowest completed key to the higher of two
 -- above it or one above the highest completed key. Dungeons without a
 -- completed key are left out.
@@ -227,6 +250,7 @@ local function GetUnitClass(unit)
 	knownClasses[unit] = { className = className, class = class }
 	return className, class
 end
+Data.GetUnitClass = GetUnitClass
 
 local function GetUnitRole(unit)
 	local role = UnitGroupRolesAssigned(unit)
