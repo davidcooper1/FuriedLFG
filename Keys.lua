@@ -104,7 +104,7 @@ end
 -- those of Blizzard's own button.
 function Keys.GetProblem(key)
 	if not key.dungeonName then
-		return "Choose a dungeon."
+		return "Select a dungeon first."
 	end
 	local activityID = Keys.GetActivity(key)
 	if not activityID then

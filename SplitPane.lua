@@ -31,6 +31,9 @@ local function Borrow(widget, level, place)
 	local entry = borrowed[widget]
 	if not entry then
 		entry = { points = {}, width = widget:GetWidth(), level = widget:GetFrameLevel(), parent = widget:GetParent() }
+		if widget == LFGListFrame.EntryCreation.Description then
+			entry.editBoxWidth = widget.EditBox:GetWidth()
+		end
 		for index = 1, widget:GetNumPoints() do
 			entry.points[index] = { widget:GetPoint(index) }
 		end
@@ -54,6 +57,9 @@ local function Return(widget)
 		widget:SetPoint(unpack(point))
 	end
 	widget:SetWidth(entry.width)
+	if entry.editBoxWidth then
+		widget.EditBox:SetWidth(entry.editBoxWidth)
+	end
 	widget:SetFrameLevel(entry.level)
 	borrowed[widget] = nil
 end
@@ -109,6 +115,8 @@ local function BorrowWidgets()
 		Borrow(creation.Description, 20, function(box)
 			box:SetParent(form.DescriptionAnchor)
 			box:SetPoint("TOPLEFT")
+			box:SetWidth(form.DescriptionAnchor:GetWidth())
+			box.EditBox:SetWidth(form.DescriptionAnchor:GetWidth() - 18) -- as Blizzard does
 		end)
 	else
 		Return(creation.Name)

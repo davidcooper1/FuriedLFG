@@ -21,6 +21,7 @@ local KeyForm = {}
 ns.KeyForm = KeyForm
 
 local MAX_TITLE_LETTERS = 31 -- of Blizzard's title field
+local NO_DUNGEON = { texture = "Interface\\Icons\\INV_Misc_QuestionMark" }
 local PLAYSTYLES = { "Learning", "FunRelaxed", "FunSerious", "Expert" }
 
 local form
@@ -53,7 +54,9 @@ local function UpdateMessage()
 	local key = form.key
 	local problem = Keys.GetProblem(key)
 	local title = GetFields():GetText()
-	if problem then
+	if not key.dungeonName then
+		SetMessage("Select a dungeon, or one of the keys below.")
+	elseif problem then
 		SetMessage(problem, "warning")
 	elseif title == "" then
 		SetMessage("Click the title and press the up arrow to fill it in, or type it.")
@@ -119,8 +122,7 @@ function KeyForm.Select(key)
 	-- Blizzard's fields look these up two levels above them.
 	form.selectedActivity = Keys.GetActivity(key)
 	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
-	form.Art:SetDungeon(key.dungeon)
-	form.Art:SetShown(key.dungeon ~= nil)
+	form.Art:SetDungeon(key.dungeon or NO_DUNGEON)
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
 	UpdateTitle(key)
@@ -138,12 +140,12 @@ function KeyForm.Select(key)
 	ns.Refresh()
 end
 
--- Opens the page on my own key, or else on the highest one of the group.
+-- Opens the page on my own key. Without one, no dungeon is selected.
 function KeyForm.Open()
 	C_LFGList.ClearCreationTextFields()
 	titleEdited = false
 	form:Show()
-	KeyForm.Select(Keys.GetOwnKey() or Keys.GetGroupKeys()[1] or {})
+	KeyForm.Select(Keys.GetOwnKey() or {})
 end
 
 function KeyForm.Close()
@@ -175,17 +177,18 @@ function KeyForm.Create(parent)
 	form = CreateFrame("Frame", nil, parent)
 	KeyForm.frame = form
 	form:Hide()
-	form:SetHeight(200)
+	form:SetHeight(226)
 	UI.RowSkin(form)
 
 	form.Back = UI.ActionButton(form, BACK, 70, KeyForm.Close)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
 
-	CreateLabel("Dungeon", -41)
+	form.Art = UI.DungeonIcon(form, 34)
+	form.Art:SetPoint("TOPRIGHT", -8, -31)
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
-	form.Dungeon:SetWidth(200)
-	form.Dungeon:SetPoint("TOPLEFT", 74, -34)
-	form.Dungeon:SetDefaultText("Choose one")
+	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -48)
+	form.Dungeon:SetPoint("RIGHT", form.Art, "LEFT", -8, 0)
+	form.Dungeon:SetDefaultText("Select a dungeon...")
 	form.Dungeon:SetupMenu(function(_, root)
 		for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
 			root:CreateRadio(dungeon.name,
@@ -196,24 +199,23 @@ function KeyForm.Create(parent)
 				dungeon)
 		end
 	end)
-	form.Art = UI.DungeonIcon(form, 34)
-	form.Art:SetPoint("LEFT", form.Dungeon, "RIGHT", 8, 0)
 
-	CreateLabel(LFG_LIST_TITLE, -69)
+	CreateLabel(LFG_LIST_TITLE, -72)
 	form.NameAnchor = CreateFrame("Frame", nil, form)
-	form.NameAnchor:SetPoint("TOPLEFT", 80, -64)
-	form.NameAnchor:SetPoint("TOPRIGHT", -10, -64)
+	form.NameAnchor:SetPoint("TOPLEFT", 13, -86)
+	form.NameAnchor:SetPoint("TOPRIGHT", -8, -86)
 	form.NameAnchor:SetHeight(22)
 
-	-- Blizzard's description field, at its own size
+	-- Its border is 5 wider than the frame on every side.
 	form.DescriptionAnchor = CreateFrame("Frame", nil, form)
-	form.DescriptionAnchor:SetPoint("TOP", 0, -96)
-	form.DescriptionAnchor:SetSize(283, 46)
+	form.DescriptionAnchor:SetPoint("TOPLEFT", 13, -118)
+	form.DescriptionAnchor:SetPoint("TOPRIGHT", -13, -118)
+	form.DescriptionAnchor:SetHeight(46)
 
-	CreateLabel("Playstyle", -157)
+	CreateLabel("Playstyle", -184)
 	form.Style = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Style:SetWidth(138)
-	form.Style:SetPoint("TOPLEFT", 74, -150)
+	form.Style:SetPoint("TOPLEFT", 74, -177)
 	form.Style:SetDefaultText("Choose one")
 	form.Style:SetupMenu(function(_, root)
 		for index, name in ipairs(PLAYSTYLES) do
@@ -225,7 +227,7 @@ function KeyForm.Create(parent)
 	end)
 
 	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
-	form.List:SetPoint("TOPRIGHT", -8, -152)
+	form.List:SetPoint("TOPRIGHT", -8, -179)
 	form.Message = UI.Text(form, "GameFontHighlightSmall", "muted")
 	form.Message:SetPoint("BOTTOMLEFT", 8, 7)
 	form.Message:SetPoint("RIGHT", -8, 0)

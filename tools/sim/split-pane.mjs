@@ -126,6 +126,19 @@ export default async (S, run) => {
   step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown() and ${NS}.ApplicantTab:GetText() == "Find a key"`);
   step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and LFGListFrame.EntryCreation.Description:GetParent() == LFGListFrame.EntryCreation`);
 
+  step(`expect math.abs(${description}:GetWidth() - 265) < 1`);
+
+  // Without a key of my own, nothing is selected
+  step('secure FLFG_OWNED = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = function() end');
+  step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
+  step(`expect ${form}.selectedActivity == nil and ${form}.Dungeon.Text:GetText() == "Select a dungeon..."`);
+  step('move 1800 700'); step('wait 0.1');
+  shot('11-no-key.png');
+  step(`click ${form}.List`);
+  step(`expect ${form}.Message:GetText() == "Select a dungeon first."`);
+  step(`click ${form}.Back`); step('wait 0.3');
+  step('secure C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = FLFG_OWNED');
+
   // Blizzard's own form still works from its own button
   step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible()`);
