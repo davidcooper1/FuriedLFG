@@ -1,0 +1,252 @@
+-- Made-up Group Finder data for the UI simulator. Replaces the parts of
+-- C_LFGList, C_ChallengeMode and C_MythicPlus that the split pane reads. Never
+-- loaded by the game. Every name, group and ID here is invented.
+
+FLFG_DEMO = { listed = false, applicants = {}, applications = {}, searched = false, roleCalls = {}, invites = {} }
+local demo = FLFG_DEMO
+
+local DUNGEONS = {
+	{ "Den of Nalorakk", 12 }, { "Murder Row", 13 }, { "The Blinding Vale", 11 }, { "Altar of Fangs", 12 },
+	{ "Voidscar Arena", 11 }, { "King's Rest", 13 }, { "Temple of Sethraliss", 12 }, { "Ruby Life Pools", 11 },
+}
+-- groupID 101..108, Mythic+ activity 1001..1008, challenge map 501..508
+local function Activity(id)
+	local index = id - 1000
+	local dungeon = DUNGEONS[index]
+	return dungeon and {
+		fullName = dungeon[1] .. " (Mythic Keystone)", shortName = "Mythic+", categoryID = 2,
+		groupFinderActivityGroupID = 100 + index, ilvlSuggestion = 0, filters = 0, minLevel = 90,
+		minLevelSuggestion = 90, maxLevelSuggestion = 90, maxNumPlayers = 5, displayType = 0, orderIndex = index,
+		useHonorLevel = false, showQuickJoinToast = true, isMythicPlusActivity = true, isRatedPvpActivity = false,
+		isCurrentRaidActivity = false, isPvpActivity = false, isMythicActivity = false, allowCrossFaction = true,
+		isHeroicActivity = false, isNormalActivity = false, mapID = 2000 + index, difficultyID = 8,
+		redirectedDifficultyID = 0, useDungeonRoleExpectations = true,
+	} or nil
+end
+
+local SPECS = {
+	WARRIOR = { "Warrior", { T = "Protection", D = "Fury" } }, PALADIN = { "Paladin", { T = "Protection", H = "Holy", D = "Retribution" } },
+	DRUID = { "Druid", { T = "Guardian", H = "Restoration", D = "Balance" } }, MONK = { "Monk", { T = "Brewmaster", H = "Mistweaver", D = "Windwalker" } },
+	DEATHKNIGHT = { "Death Knight", { T = "Blood", D = "Unholy" } }, DEMONHUNTER = { "Demon Hunter", { T = "Vengeance", D = "Havoc" } },
+	PRIEST = { "Priest", { H = "Discipline", D = "Shadow" } }, SHAMAN = { "Shaman", { H = "Restoration", D = "Enhancement" } },
+	EVOKER = { "Evoker", { H = "Preservation", D = "Augmentation" } }, MAGE = { "Mage", { D = "Frost" } },
+	ROGUE = { "Rogue", { D = "Outlaw" } }, HUNTER = { "Hunter", { D = "Marksmanship" } }, WARLOCK = { "Warlock", { D = "Destruction" } },
+}
+local ROLE = { T = "TANK", H = "HEALER", D = "DAMAGER" }
+
+-- title, dungeon, rating, age, playstyle, required rating, friends, members ("T:WARRIOR"; the first one leads)
+local GROUPS = {
+	{ "+13 MR push, know your kicks", 2, 2874, 24, 3, 2400, 0, "T:WARRIOR H:SHAMAN D:MAGE" },
+	{ "KR 12 chill vault", 6, 2410, 51, 2, 0, 1, "D:HUNTER T:PALADIN" },
+	{ "+14 ToS go go", 7, 3122, 75, 3, 2700, 0, "H:EVOKER T:DEATHKNIGHT D:ROGUE D:WARLOCK" },
+	{ "RLP 10 weekly", 8, 1985, 118, 2, 0, 0, "D:DRUID" },
+	{ "Learning Altar 6, all welcome", 4, 1240, 160, 1, 0, 0, "H:PRIEST D:MONK" },
+	{ "Voidscar 13 timer", 5, 2766, 200, 3, 2500, 0, "T:DEMONHUNTER D:MAGE D:EVOKER" },
+	{ "Den 11, need heal + dps", 1, 2233, 245, 2, 0, 0, "T:MONK D:PALADIN D:SHAMAN" },
+	{ "Blinding Vale 12", 3, 2598, 320, 3, 2200, 0, "D:WARLOCK H:DRUID" },
+	{ "MR 15 no leavers pls", 2, 3310, 402, 3, 3000, 0, "T:DRUID H:PALADIN D:DEMONHUNTER D:PRIEST" },
+	{ "KR 10 relaxed", 6, 2051, 540, 2, 0, 0, "H:MONK" },
+	{ "ToS 12 last dps", 7, 2690, 610, 3, 0, 0, "T:WARRIOR H:PRIEST D:ROGUE D:HUNTER" },
+	{ "Altar 13", 4, 2811, 780, 3, 2600, 0, "T:PALADIN D:DEATHKNIGHT", true },
+}
+local LEADERS = { "Brannoch", "Sylwen", "Korrash", "Tindle", "Maeve", "Vexira", "Oddo", "Quillon", "Harrow", "Pim", "Drosk", "Yselle" }
+
+local results = {}
+for index, group in ipairs(GROUPS) do
+	local members = {}
+	for role, class in group[8]:gmatch("(%a):(%a+)") do
+		tinsert(members, {
+			assignedRole = ROLE[role], classFilename = class, className = SPECS[class][1], specName = SPECS[class][2][role],
+			isLeader = #members == 0, isLeaver = group[9] and #members == 1 or false, level = 90,
+			name = #members == 0 and LEADERS[index] or nil,
+		})
+	end
+	results[index] = {
+		searchResultID = index, name = group[1], comment = "", leaderName = LEADERS[index], activityIDs = { 1000 + group[2] },
+		leaderOverallDungeonScore = group[3], age = group[4], generalPlaystyle = group[5], requiredDungeonScore = group[6],
+		requiredItemLevel = 0, numBNetFriends = group[7], numCharFriends = 0, numGuildMates = 0, numMembers = #members,
+		isDelisted = false, isWarMode = false, autoAccept = false, partyGUID = "Party-" .. index, crossFactionListing = false,
+		voiceChat = "", members = members, leaderPvpRatingInfo = {}, leaderDungeonScoreInfo = {},
+	}
+end
+
+-- id, members: name, class, spec, item level, rating, best here, offers, assigned role
+local function Applicant(id, status, ...)
+	return { applicantID = id, applicationStatus = status, isNew = false, comment = "", displayOrderID = id, members = { ... } }
+end
+local function Member(name, class, specID, itemLevel, rating, best, offers, role, friend, leaver)
+	return { name = name, class = class, specID = specID, itemLevel = itemLevel, rating = rating, best = best,
+		offers = offers, role = ROLE[role], relationship = friend, isLeaver = leaver }
+end
+local function MakeApplicants()
+	return {
+		Applicant(1, "applied", Member("Thornwick-Stormrage", "DRUID", 105, 684.4, 2712, 13, "HTD", "H")),
+		Applicant(2, "applied", Member("Ashveil-Illidan", "MAGE", 64, 681.2, 2655, 12, "D", "D")),
+		Applicant(3, "applied", Member("Lumira-Area52", "PRIEST", 256, 679.9, 2490, 11, "HD", "H", "friend")),
+		Applicant(4, "applied", Member("Grenn-Dalaran", "ROGUE", 260, 676.3, 2388, 12, "D", "D"),
+			Member("Sable-Dalaran", "WARLOCK", 267, 678.8, 2401, 12, "D", "D")),
+		Applicant(5, "applied", Member("Ironhide-Tichondrius", "WARRIOR", 73, 683.0, 2790, 14, "T", "T")),
+		Applicant(6, "applied", Member("Zephra-Proudmoore", "SHAMAN", 264, 670.5, 2105, 0, "HD", "H", nil, true)),
+	}
+end
+
+-- Overrides -------------------------------------------------------------------
+
+local L = C_LFGList
+function L.GetAvailableActivityGroups()
+	local ids = {}
+	for index = 1, #DUNGEONS do ids[index] = 100 + index end
+	return ids
+end
+function L.GetActivityGroupInfo(groupID) return DUNGEONS[groupID - 100] and DUNGEONS[groupID - 100][1], groupID end
+function L.GetAvailableActivities(_, groupID) return groupID and { groupID + 900 } or {} end
+function L.GetActivityInfoTable(id) return Activity(id) end
+function L.GetActivityFullName(id) return Activity(id) and Activity(id).fullName or "" end
+function L.GetOwnedKeystoneActivityAndGroupAndLevel() return 1002, 102, 13 end
+function L.GetAvailableRoles() return true, false, true end
+
+local filter
+function L.GetAdvancedFilter()
+	filter = filter or {
+		needsTank = false, needsHealer = false, needsDamage = false, needsMyClass = false, hasTank = false, hasHealer = false,
+		activities = {}, minimumRating = 0, difficultyNormal = true, difficultyHeroic = true, difficultyMythic = true,
+		difficultyMythicPlus = true, generalPlaystyle1 = true, generalPlaystyle2 = true, generalPlaystyle3 = true, generalPlaystyle4 = true,
+	}
+	return CopyTable(filter)
+end
+function L.SaveAdvancedFilter(new) filter = CopyTable(new) end
+
+function L.Search(...)
+	demo.searchArgs = { ... }
+	demo.searches = (demo.searches or 0) + 1
+	C_Timer.After(0.4, function()
+		demo.searched = true
+		FLFG_FIRE("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+	end)
+end
+local function Ids()
+	local ids = {}
+	if demo.searched then
+		for index = 1, #results do ids[index] = index end
+	end
+	return #ids, ids
+end
+L.GetSearchResults, L.GetFilteredSearchResults = Ids, Ids
+function L.ClearSearchResults() demo.searched = false end
+function L.ClearSearchTextFields() LFGListFrame.SearchPanel.SearchBox:SetText("") end
+function L.HasSearchResultInfo(id) return results[id] ~= nil end
+function L.GetSearchResultInfo(id) return results[id] and CopyTable(results[id]) end
+function L.GetSearchResultPlayerInfo(id, index) return results[id].members[index] end
+function L.GetSearchResultMemberCounts(id)
+	local counts = { TANK = 0, HEALER = 0, DAMAGER = 0, NOROLE = 0 }
+	for _, member in ipairs(results[id].members) do counts[member.assignedRole] = counts[member.assignedRole] + 1 end
+	counts.TANK_REMAINING, counts.HEALER_REMAINING, counts.DAMAGER_REMAINING = 1 - counts.TANK, 1 - counts.HEALER, 3 - counts.DAMAGER
+	return counts
+end
+function L.GetSearchResultEncounterInfo() return nil end
+function L.GetSearchResultFriends() return {}, {}, {} end
+
+function L.GetApplications() return CopyTable(demo.applications) end
+function L.GetNumApplications() return #demo.applications, #demo.applications end
+function L.GetApplicationInfo(id)
+	return id, tContains(demo.applications, id) and "applied" or "none", nil, 187 + id * 11, "DAMAGER"
+end
+function L.CancelApplication(id)
+	tDeleteItem(demo.applications, id)
+	FLFG_FIRE("LFG_LIST_APPLICATION_STATUS_UPDATED", id, "cancelled", "applied", "")
+end
+function L.IsCurrentlyApplying() return false end
+
+function L.HasActiveEntryInfo() return demo.listed end
+function L.GetActiveEntryInfo()
+	return demo.listed and {
+		activityIDs = { 1002 }, name = "+13 Murder Row, smooth run", comment = "", requiredItemLevel = 0, requiredDungeonScore = 0,
+		requiredHonorLevel = 0, requiredPvpRating = 0, voiceChat = "", autoAccept = false, privateGroup = false, duration = 1700,
+		isCrossFactionListing = true, generalPlaystyle = 3, playstyle = 0,
+	} or nil
+end
+function L.IsCensoredActiveEntryUnresolved() return false end
+function L.RemoveListing()
+	demo.listed = false
+	FLFG_FIRE("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+end
+function L.RefreshApplicants() end
+function L.GetApplicants()
+	local ids = {}
+	for _, applicant in ipairs(demo.applicants) do tinsert(ids, applicant.applicantID) end
+	return ids
+end
+local function Find(id)
+	for index, applicant in ipairs(demo.applicants) do
+		if applicant.applicantID == id then return applicant, index end
+	end
+end
+function L.GetNumApplicants() return #demo.applicants, #demo.applicants end
+function L.GetNumPendingApplicantMembers() return 0 end
+function L.GetNumInvitedApplicantMembers()
+	local count = 0
+	for _, applicant in ipairs(demo.applicants) do
+		if applicant.applicationStatus == "invited" then count = count + #applicant.members end
+	end
+	return count
+end
+function L.GetApplicantInfo(id)
+	local applicant = Find(id)
+	if not applicant then return nil end
+	return { applicantID = id, applicationStatus = applicant.applicationStatus, numMembers = #applicant.members,
+		isNew = false, comment = "", displayOrderID = id }
+end
+function L.GetApplicantMemberInfo(id, index)
+	local member = Find(id).members[index]
+	return member.name, member.class, SPECS[member.class][1], 90, member.itemLevel, 0,
+		member.offers:find("T") ~= nil, member.offers:find("H") ~= nil, member.offers:find("D") ~= nil, member.role,
+		member.relationship, member.rating, 0, "Alliance", 1, member.specID, member.isLeaver or false
+end
+local function Score(id, index)
+	local best = Find(id).members[index].best
+	return { mapScore = best * 20, bestRunLevel = best, finishedSuccess = best > 0, bestLevelIncrement = 1, mapName = "Murder Row" }
+end
+L.GetApplicantDungeonScoreForListing = Score
+L.GetApplicantBestDungeonScore = Score
+function L.GetApplicantPvpRatingInfoForListing() return nil end
+function L.SetApplicantMemberRole(id, index, role)
+	tinsert(demo.roleCalls, id .. ":" .. index .. ":" .. role)
+	Find(id).members[index].role = role
+	FLFG_FIRE("LFG_LIST_APPLICANT_UPDATED", id)
+end
+function L.InviteApplicant(id)
+	Find(id).applicationStatus = "invited"
+	tinsert(demo.invites, id)
+	FLFG_FIRE("LFG_LIST_APPLICANT_UPDATED", id)
+end
+local function Remove(id)
+	local _, index = Find(id)
+	tremove(demo.applicants, index)
+	FLFG_FIRE("LFG_LIST_APPLICANT_LIST_UPDATED")
+end
+L.DeclineApplicant, L.RemoveApplicant = Remove, Remove
+
+function C_ChallengeMode.GetMapTable()
+	local ids = {}
+	for index = 1, #DUNGEONS do ids[index] = 500 + index end
+	return ids
+end
+function C_ChallengeMode.GetMapUIInfo(id)
+	local dungeon = DUNGEONS[id - 500]
+	-- Texture 0: the simulator has no dungeon art, so the pane shows initials.
+	return dungeon and dungeon[1], id, 1800, 0, 0, 2000 + id - 500
+end
+function C_ChallengeMode.GetDungeonScoreRarityColor(score)
+	local r, g, b = C_Item.GetItemQualityColor(score >= 2700 and 5 or score >= 2300 and 4 or score >= 1800 and 3 or 2)
+	return CreateColor(r, g, b)
+end
+function C_MythicPlus.GetSeasonBestForMap(id)
+	return { level = DUNGEONS[id - 500][2] }, nil
+end
+
+function demo.List()
+	demo.listed = true
+	demo.applicants = MakeApplicants()
+	FLFG_FIRE("LFG_LIST_ACTIVE_ENTRY_UPDATE", true)
+	FLFG_FIRE("LFG_LIST_APPLICANT_LIST_UPDATED", true, true)
+end

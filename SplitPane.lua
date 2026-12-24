@@ -1,0 +1,323 @@
+local addonName, ns = ...
+
+-- The split pane: search results on the left, applicants and filters on the
+-- right, in the place where the Group Finder shows either its search panel or
+-- its applicant list. Only for Dungeons; other categories keep Blizzard's
+-- panels.
+--
+-- Blizzard shows one panel at a time, so this is a frame of our own on top of
+-- both. The two Blizzard panels stay shown underneath, because their search
+-- box and their Back, Edit, Delist, Auto Accept and Start a Group buttons are
+-- moved into the split pane and keep working as Blizzard wrote them.
+
+local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
+local SearchPane, ApplicantPane, FilterPane = ns.SearchPane, ns.ApplicantPane, ns.FilterPane
+
+local LEFT_WIDTH, RIGHT_WIDTH, GAP = 420, 354, 6
+local PANE_LEFT = 226 -- right edge of the Group Finder's own menu
+local WINDOW_WIDTH = PANE_LEFT + LEFT_WIDTH + GAP + RIGHT_WIDTH + 8
+local EDGE = 5
+local TAB_HEIGHT = 24
+local LEVEL = 100 -- above every child of Blizzard's panels
+local REFRESH_DELAY = 0.1
+
+local split
+local active = false
+
+-- Blizzard widgets on the split pane ----------------------------------------
+
+local borrowed = {}
+
+local function Borrow(widget, level, place)
+	local entry = borrowed[widget]
+	if not entry then
+		entry = { points = {}, width = widget:GetWidth(), level = widget:GetFrameLevel(), parent = widget:GetParent() }
+		for index = 1, widget:GetNumPoints() do
+			entry.points[index] = { widget:GetPoint(index) }
+		end
+		borrowed[widget] = entry
+	end
+	widget:ClearAllPoints()
+	place(widget)
+	widget:SetFrameLevel(split:GetFrameLevel() + level)
+end
+
+local function ReturnBorrowed()
+	for widget, entry in pairs(borrowed) do
+		if widget:GetParent() ~= entry.parent then
+			widget:SetParent(entry.parent)
+		end
+		widget:ClearAllPoints()
+		for _, point in ipairs(entry.points) do
+			widget:SetPoint(unpack(point))
+		end
+		widget:SetWidth(entry.width)
+		widget:SetFrameLevel(entry.level)
+	end
+	wipe(borrowed)
+end
+
+local function BorrowWidgets()
+	local searchPanel, viewer = LFGListFrame.SearchPanel, LFGListFrame.ApplicationViewer
+	local left, right = SearchPane.frame, ApplicantPane.frame
+	Borrow(searchPanel.SearchBox, 20, function(box)
+		box:SetPoint("LEFT", left.BoxAnchor, "LEFT")
+		box:SetPoint("RIGHT", left.BoxAnchor, "RIGHT")
+	end)
+	Borrow(searchPanel.AutoCompleteFrame, 60, function(list)
+		list:SetPoint("TOPLEFT", searchPanel.SearchBox, "BOTTOMLEFT", -2, 0)
+		list:SetPoint("TOPRIGHT", searchPanel.SearchBox, "BOTTOMRIGHT", -4, 0)
+	end)
+	Borrow(searchPanel.BackButton, 20, function(button)
+		button:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 4)
+		button:SetWidth(80)
+	end)
+
+	-- Buttons that belong to the first tab are on level 0, below everything,
+	-- while the filters are open.
+	local level = ApplicantPane.frame:IsShown() and 20 or -90
+	Borrow(viewer.EditButton, level, function(button)
+		button:SetPoint("BOTTOMRIGHT", right.Card, "BOTTOMRIGHT", -78, 6)
+		button:SetWidth(66)
+	end)
+	Borrow(viewer.RemoveEntryButton, level, function(button)
+		button:SetPoint("BOTTOMRIGHT", right.Card, "BOTTOMRIGHT", -8, 6)
+		button:SetWidth(66)
+	end)
+	Borrow(viewer.AutoAcceptButton, level, function(button)
+		button:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 8, 4)
+	end)
+
+	-- Its scroll box clips it, so this one also needs a new parent. Its click
+	-- handler uses the global search panel, not its parent.
+	local start = searchPanel.ScrollBox.StartGroupButton
+	Borrow(start, level, function(button)
+		button:SetParent(right.Card)
+		button:SetPoint("BOTTOMLEFT", right.Card, "BOTTOMLEFT", 46, 7)
+		button:SetFrameLevel(split:GetFrameLevel() + level)
+	end)
+	start:SetShown(not C_LFGList.HasActiveEntryInfo())
+end
+
+-- Window size ---------------------------------------------------------------
+
+local function CanResize()
+	return not (InCombatLockdown() and PVEFrame:IsProtected())
+end
+
+local function SetWindowWidth(width)
+	if CanResize() and math.abs(PVEFrame:GetWidth() - width) > 0.5 then
+		PVEFrame:SetWidth(width)
+	end
+end
+
+-- Showing and hiding --------------------------------------------------------
+
+-- The category the split pane should show now, or nil for Blizzard's panels.
+local function GetWantedCategory()
+	local lfg = LFGListFrame
+	if lfg.activePanel == lfg.SearchPanel then
+		return lfg.SearchPanel.categoryID
+	elseif lfg.activePanel == lfg.ApplicationViewer then
+		local listing, problem = Data.GetListing()
+		if listing then
+			return listing.activity and listing.activity.categoryID
+		elseif problem and active then
+			return GROUP_FINDER_CATEGORY_ID_DUNGEONS
+		end
+	end
+end
+
+local function PrepareSearchPanel()
+	local lfg = LFGListFrame
+	local panel = lfg.SearchPanel
+	if panel.categoryID ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		local listing = Data.GetListing()
+		local filters = listing and listing.activity and listing.activity.filters or 0
+		LFGListSearchPanel_SetCategory(panel, GROUP_FINDER_CATEGORY_ID_DUNGEONS, filters, lfg.baseFilters)
+	end
+	-- Blizzard only sends the advanced filter while this is Dungeons. It is
+	-- empty after a reload with a listed group.
+	if lfg.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		lfg.CategorySelection.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
+	end
+end
+
+local function UpdateTabs()
+	local onFilters = FilterPane.frame:IsShown()
+	local label, count = ApplicantPane.GetTab()
+	split.ApplicantTab:SetLabel(count > 0 and ("%s (%d)"):format(label, count) or label)
+	split.ApplicantTab:SetSelected(not onFilters)
+	local filters = #Filters.GetActive()
+	split.FilterTab:SetLabel(filters > 0 and ("Filters (%d)"):format(filters) or "Filters")
+	split.FilterTab:SetSelected(onFilters)
+end
+
+local function Update()
+	SearchPane.Update()
+	ApplicantPane.Update()
+	if FilterPane.frame:IsShown() then
+		FilterPane.Update()
+	end
+	UpdateTabs()
+	BorrowWidgets()
+end
+
+local function Deactivate()
+	if not active then
+		return
+	end
+	active = false
+	split:Hide()
+	ReturnBorrowed()
+	Filters.pendingSearch = nil
+	for _, panel in ipairs({ LFGListFrame.SearchPanel, LFGListFrame.ApplicationViewer }) do
+		if panel ~= LFGListFrame.activePanel then
+			panel:Hide()
+		end
+	end
+	SetWindowWidth(PVE_FRAME_BASE_WIDTH)
+end
+
+local function Evaluate()
+	if not split then
+		return
+	end
+	if not LFGListFrame:IsVisible() or GetWantedCategory() ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		Deactivate()
+		return
+	end
+	PrepareSearchPanel()
+	if not active then
+		active = true
+		-- The suggestion list starts out shown until the search text first changes.
+		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
+	end
+	split:SetFrameLevel(LFGListFrame:GetFrameLevel() + LEVEL)
+	split:Show()
+	LFGListFrame.SearchPanel:Show()
+	LFGListFrame.ApplicationViewer:SetShown(C_LFGList.HasActiveEntryInfo())
+	SetWindowWidth(WINDOW_WIDTH)
+	Update()
+end
+
+-- Redraws soon, once for any number of calls. Listing updates arrive many
+-- times a second.
+local waiting = false
+function ns.Refresh()
+	if not waiting then
+		waiting = true
+		C_Timer.After(REFRESH_DELAY, function()
+			waiting = false
+			Evaluate()
+		end)
+	end
+end
+
+function ns.IsSplitActive()
+	return active
+end
+
+local function ShowTab(filters)
+	ApplicantPane.frame:SetShown(not filters)
+	FilterPane.frame:SetShown(filters)
+	Evaluate()
+end
+
+-- Setup ---------------------------------------------------------------------
+
+local function CreateSplit()
+	split = CreateFrame("Frame", "FuriedLFGSplitPane", LFGListFrame)
+	split:Hide()
+	split:EnableMouse(true)
+	-- A little larger than the panes, to cover the buttons that Blizzard's
+	-- panels have on their outer edge.
+	split:SetPoint("TOPLEFT", PVEFrame, "TOPLEFT", PANE_LEFT - EDGE, -22)
+	split:SetPoint("BOTTOMRIGHT", PVEFrame, "BOTTOMRIGHT", -4, 3)
+	split:SetFrameLevel(LFGListFrame:GetFrameLevel() + LEVEL)
+	local bg = split:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(UI.Color("window"))
+
+	local left = SearchPane.Create(split)
+	left:SetPoint("TOPLEFT", EDGE, -2)
+	left:SetPoint("BOTTOMLEFT", EDGE, 2)
+	left:SetWidth(LEFT_WIDTH)
+
+	local right = CreateFrame("Frame", nil, split)
+	right:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, -TAB_HEIGHT)
+	right:SetPoint("BOTTOMRIGHT", -2, 2)
+	UI.Skin(right, "dark", "border")
+
+	split.ApplicantTab = UI.FlatButton(split, "", function() ShowTab(false) end)
+	split.FilterTab = UI.FlatButton(split, "", function() ShowTab(true) end)
+	split.ApplicantTab:SetPoint("BOTTOMLEFT", right, "TOPLEFT", 0, 0)
+	split.FilterTab:SetPoint("LEFT", split.ApplicantTab, "RIGHT", 4, 0)
+	for _, tab in ipairs({ split.ApplicantTab, split.FilterTab }) do
+		tab:SetSize((RIGHT_WIDTH - 4) / 2, TAB_HEIGHT - 1)
+	end
+
+	ApplicantPane.Create(right):SetAllPoints()
+	FilterPane.Create(right):SetAllPoints()
+	FilterPane.frame:Hide()
+	split.Search, split.Applicants, split.Filters = left, ApplicantPane.frame, FilterPane.frame
+end
+
+local EVENTS = {
+	"LFG_LIST_SEARCH_RESULTS_RECEIVED",
+	"LFG_LIST_SEARCH_FAILED",
+	"LFG_LIST_SEARCH_RESULT_UPDATED",
+	"LFG_LIST_UPDATE_SEARCH_RESULTS",
+	"LFG_LIST_APPLICATION_STATUS_UPDATED",
+	"LFG_LIST_APPLICANT_LIST_UPDATED",
+	"LFG_LIST_APPLICANT_UPDATED",
+	"LFG_LIST_ACTIVE_ENTRY_UPDATE",
+	"GROUP_ROSTER_UPDATE",
+	"PARTY_LEADER_CHANGED",
+	"PLAYER_ROLES_ASSIGNED",
+	"PLAYER_SPECIALIZATION_CHANGED",
+	"PLAYER_REGEN_ENABLED",
+}
+
+local eventFrame = CreateFrame("Frame")
+
+local function Install()
+	if split or not LFGListFrame then
+		return
+	end
+	CreateSplit()
+	hooksecurefunc("LFGListFrame_SetActivePanel", Evaluate)
+	hooksecurefunc("LFGListSearchPanel_DoSearch", SearchPane.OnSearchStarted)
+	-- Sets the window back to the base width on every tab change.
+	hooksecurefunc("PVEFrame_ShowFrame", Evaluate)
+	LFGListFrame:HookScript("OnShow", Evaluate)
+	LFGListFrame:HookScript("OnHide", Deactivate)
+	for _, event in ipairs(EVENTS) do
+		eventFrame:RegisterEvent(event)
+	end
+	ns.Debug("split pane installed")
+end
+
+eventFrame:RegisterEvent("ADDON_LOADED")
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+	if event == "ADDON_LOADED" then
+		local name = ...
+		if name == "Blizzard_GroupFinder" or name == addonName then
+			Install()
+		end
+		return
+	end
+	if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" and not C_LFGList.HasActiveEntryInfo() then
+		Data.ClearChosenRoles()
+	end
+	if not active then
+		return
+	end
+	-- Blizzard only passes search results to its search panel while that is the
+	-- active panel. With a listed group the applicant list is.
+	local panel = LFGListFrame.SearchPanel
+	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and panel ~= LFGListFrame.activePanel then
+		panel:GetScript("OnEvent")(panel, event, ...)
+	end
+	ns.Refresh()
+end)

@@ -1,0 +1,466 @@
+local addonName, ns = ...
+
+-- Reads the Group Finder API and turns it into plain tables for the panes.
+-- Nothing here touches a frame.
+--
+-- Titles and comments are kstrings: a font string can show them, but Lua
+-- cannot read them, so there is no filter on the key level in a title.
+-- During an active key, a PvP match or an encounter the listing data is secret;
+-- the readers then return nil and "secret" and the panes say so.
+
+local Data = {}
+ns.Data = Data
+
+Data.ROLES = { "TANK", "HEALER", "DAMAGER" }
+Data.PARTY = { TANK = 1, HEALER = 1, DAMAGER = 3 }
+Data.SLOTS = { "TANK", "HEALER", "DAMAGER", "DAMAGER", "DAMAGER" }
+
+local function IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+Data.IsSecret = IsSecret
+
+local function GetDungeonCategory()
+	return GROUP_FINDER_CATEGORY_ID_DUNGEONS
+end
+
+-- Season dungeons -----------------------------------------------------------
+
+local seasonDungeons
+local byGroup = {}
+
+-- "Temple of Sethraliss" -> "ToS", "Murder Row" -> "MR".
+local function Abbreviate(name)
+	local short = ""
+	for word in name:gmatch("[^%s%-]+") do
+		short = short .. word:sub(1, 1)
+	end
+	return short
+end
+
+local function FindChallengeMap(name, mapID)
+	for _, challengeID in ipairs(C_ChallengeMode.GetMapTable() or {}) do
+		local mapName, _, _, texture, background, instanceID = C_ChallengeMode.GetMapUIInfo(challengeID)
+		if mapName and (instanceID == mapID or mapName == name) then
+			return challengeID, texture, background
+		end
+	end
+end
+
+-- The level that counts for vault and rating planning: the best run of the
+-- season, in time or not.
+local function GetBestLevel(challengeID)
+	local inTime, overTime = C_MythicPlus.GetSeasonBestForMap(challengeID)
+	return math.max(inTime and inTime.level or 0, overTime and overTime.level or 0)
+end
+
+function Data.GetSeasonDungeons()
+	if not seasonDungeons or #seasonDungeons == 0 then
+		seasonDungeons = {}
+		wipe(byGroup)
+		local category = GetDungeonCategory()
+		local filter = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE)
+		for _, groupID in ipairs(C_LFGList.GetAvailableActivityGroups(category, filter) or {}) do
+			local name = C_LFGList.GetActivityGroupInfo(groupID)
+			local activityID = (C_LFGList.GetAvailableActivities(category, groupID, filter) or {})[1]
+			local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+			if name then
+				local challengeID, texture, background = FindChallengeMap(name, activity and activity.mapID)
+				local dungeon = {
+					groupID = groupID,
+					name = name,
+					short = Abbreviate(name),
+					challengeID = challengeID,
+					texture = texture,
+					background = background,
+				}
+				tinsert(seasonDungeons, dungeon)
+				byGroup[groupID] = dungeon
+			end
+		end
+	end
+	for _, dungeon in ipairs(seasonDungeons) do
+		dungeon.best = dungeon.challengeID and GetBestLevel(dungeon.challengeID) or 0
+	end
+	return seasonDungeons
+end
+
+function Data.GetDungeon(groupID)
+	if not seasonDungeons then
+		Data.GetSeasonDungeons()
+	end
+	return byGroup[groupID]
+end
+
+-- Range to push: from one above the lowest completed key to the higher of two
+-- above it or one above the highest completed key. Dungeons without a
+-- completed key are left out.
+function Data.GetPushRange()
+	local lowest, highest
+	for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
+		if dungeon.best > 0 then
+			lowest = math.min(lowest or dungeon.best, dungeon.best)
+			highest = math.max(highest or dungeon.best, dungeon.best)
+		end
+	end
+	if not lowest then
+		return nil
+	end
+	return lowest + 1, math.max(lowest + 2, highest + 1)
+end
+
+-- Search results ------------------------------------------------------------
+
+local function ReadMembers(resultID, numMembers)
+	local members = {}
+	for index = 1, numMembers do
+		local info = C_LFGList.GetSearchResultPlayerInfo(resultID, index)
+		if info then
+			if IsSecret(info.assignedRole) then
+				return nil
+			end
+			tinsert(members, {
+				role = info.assignedRole,
+				class = info.classFilename,
+				className = info.className,
+				spec = info.specName,
+				name = info.name,
+				isLeader = info.isLeader,
+				isLeaver = info.isLeaver,
+			})
+		end
+	end
+	return members
+end
+
+local function ReadResult(resultID)
+	local info = C_LFGList.GetSearchResultInfo(resultID)
+	if not info then
+		return nil
+	end
+	if IsSecret(info.numMembers) or IsSecret(info.activityIDs) or IsSecret(info.age) then
+		return nil, "secret"
+	end
+	local activityID = info.activityIDs and info.activityIDs[1]
+	local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+	local members = ReadMembers(resultID, info.numMembers)
+	if not members then
+		return nil, "secret"
+	end
+
+	local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+	local hasLeaver = false
+	for _, member in ipairs(members) do
+		if counts[member.role] then
+			counts[member.role] = counts[member.role] + 1
+		end
+		hasLeaver = hasLeaver or member.isLeaver
+	end
+
+	local _, appStatus, pendingStatus = C_LFGList.GetApplicationInfo(resultID)
+	local declines = LFGListFrame.declines
+	return {
+		id = resultID,
+		title = info.name,
+		comment = info.comment,
+		leaderName = info.leaderName,
+		activity = activity,
+		activityName = activityID and C_LFGList.GetActivityFullName(activityID, nil, info.isWarMode) or "",
+		groupID = activity and activity.groupFinderActivityGroupID,
+		playstyle = info.generalPlaystyle,
+		rating = info.leaderOverallDungeonScore or 0,
+		requiredRating = info.requiredDungeonScore or 0,
+		requiredItemLevel = info.requiredItemLevel or 0,
+		age = info.age or 0,
+		numMembers = info.numMembers,
+		members = members,
+		counts = counts,
+		hasLeaver = hasLeaver,
+		friends = (info.numBNetFriends or 0) + (info.numCharFriends or 0) + (info.numGuildMates or 0),
+		isDelisted = info.isDelisted,
+		status = declines and declines[info.partyGUID] or pendingStatus or appStatus or "none",
+	}
+end
+Data.ReadResult = ReadResult
+
+function Data.GetResults()
+	local _, ids = C_LFGList.GetFilteredSearchResults()
+	local results = {}
+	for _, resultID in ipairs(ids or {}) do
+		local result, problem = ReadResult(resultID)
+		if problem then
+			return nil, problem
+		elseif result then
+			tinsert(results, result)
+		end
+	end
+	return results
+end
+
+function Data.GetApplications()
+	local applications = {}
+	for _, resultID in ipairs(C_LFGList.GetApplications() or {}) do
+		local _, status, pending, duration = C_LFGList.GetApplicationInfo(resultID)
+		local result, problem = ReadResult(resultID)
+		if problem then
+			return nil, problem
+		elseif result and status ~= "none" then
+			result.status = pending or status
+			result.expires = GetTime() + (duration or 0)
+			tinsert(applications, result)
+		end
+	end
+	return applications
+end
+
+-- Own group -----------------------------------------------------------------
+
+-- Party members' classes are secret in combat; the last known ones are used.
+local knownClasses = {}
+
+local function GetUnitClass(unit)
+	local className, class = UnitClass(unit)
+	if IsSecret(class) or IsSecret(className) then
+		local known = knownClasses[unit] or {}
+		return known.className, known.class
+	end
+	knownClasses[unit] = { className = className, class = class }
+	return className, class
+end
+
+local function GetUnitRole(unit)
+	local role = UnitGroupRolesAssigned(unit)
+	if IsSecret(role) then
+		return "DAMAGER"
+	elseif role and role ~= "NONE" then
+		return role
+	end
+	if UnitIsUnit(unit, "player") then
+		local spec = C_SpecializationInfo.GetSpecialization()
+		return spec and GetSpecializationRole(spec) or "DAMAGER"
+	end
+	return "DAMAGER"
+end
+
+function Data.GetOwnMembers()
+	local members = {}
+	local units = { "player" }
+	for index = 1, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
+		tinsert(units, "party" .. index)
+	end
+	for _, unit in ipairs(units) do
+		if UnitExists(unit) then
+			local className, class = GetUnitClass(unit)
+			tinsert(members, { role = GetUnitRole(unit), class = class, className = className })
+		end
+	end
+	return members
+end
+
+function Data.CountRoles(members)
+	local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+	for _, member in ipairs(members) do
+		counts[member.role] = (counts[member.role] or 0) + 1
+	end
+	return counts
+end
+
+function Data.GetListing()
+	if not C_LFGList.HasActiveEntryInfo() then
+		return nil
+	end
+	local info = C_LFGList.GetActiveEntryInfo()
+	if not info then
+		return nil
+	end
+	if IsSecret(info.activityIDs) then
+		return nil, "secret"
+	end
+	local activityID = info.activityIDs[1]
+	local activity = C_LFGList.GetActivityInfoTable(activityID)
+	return {
+		title = info.name,
+		activityID = activityID,
+		activity = activity,
+		activityName = activity and activity.fullName or "",
+		groupID = activity and activity.groupFinderActivityGroupID,
+	}
+end
+
+-- Applicants ----------------------------------------------------------------
+
+-- The role the leader picked for an applicant who offers several. Sent to the
+-- game when the role icon is clicked, and again right before an invite.
+local chosenRoles = {}
+
+local function RoleKey(applicantID, memberIndex)
+	return applicantID .. ":" .. memberIndex
+end
+
+function Data.ChooseRole(applicantID, memberIndex, role)
+	chosenRoles[RoleKey(applicantID, memberIndex)] = role
+	C_LFGList.SetApplicantMemberRole(applicantID, memberIndex, role)
+end
+
+function Data.ClearChosenRoles()
+	wipe(chosenRoles)
+end
+
+local function ReadApplicantMember(applicantID, index, activityID)
+	local name, class, className, _, itemLevel, _, tank, healer, damage, assignedRole, relationship,
+		score, _, _, _, specID, isLeaver = C_LFGList.GetApplicantMemberInfo(applicantID, index)
+	if not class or IsSecret(class) then
+		return nil
+	end
+	local specName = specID and select(2, GetSpecializationInfoByID(specID))
+	local best = activityID and C_LFGList.GetApplicantDungeonScoreForListing(applicantID, index, activityID)
+	return {
+		index = index,
+		name = name,
+		class = class,
+		className = className,
+		itemLevel = math.floor(itemLevel or 0),
+		offers = { TANK = tank, HEALER = healer, DAMAGER = damage },
+		assignedRole = assignedRole,
+		isFriend = relationship and relationship ~= "" and relationship ~= "none",
+		rating = score or 0,
+		spec = specName or className,
+		isLeaver = isLeaver,
+		bestRun = best and best.bestRunLevel or 0,
+		bestRunTimed = best and best.finishedSuccess,
+	}
+end
+
+-- The role to show: the leader's own pick, else the assigned role when it is
+-- open, else another offered role that is open, else the assigned role.
+local function PickRole(member, applicantID, open)
+	local chosen = chosenRoles[RoleKey(applicantID, member.index)]
+	if chosen and member.offers[chosen] then
+		return chosen
+	end
+	local assigned = member.assignedRole
+	if assigned and member.offers[assigned] and (open[assigned] or 0) > 0 then
+		return assigned
+	end
+	for _, role in ipairs(Data.ROLES) do
+		if member.offers[role] and (open[role] or 0) > 0 then
+			return role
+		end
+	end
+	return assigned or "DAMAGER"
+end
+
+-- Returns the applicants, best fit first, and the open spots per role after
+-- the current group and everyone already invited.
+function Data.GetApplicants(listing)
+	local open = {}
+	local own = Data.CountRoles(Data.GetOwnMembers())
+	for _, role in ipairs(Data.ROLES) do
+		open[role] = Data.PARTY[role] - (own[role] or 0)
+	end
+
+	local applicants = {}
+	for _, applicantID in ipairs(C_LFGList.GetApplicants() or {}) do
+		local info = C_LFGList.GetApplicantInfo(applicantID)
+		if info then
+			local applicant = {
+				id = applicantID,
+				status = info.pendingApplicationStatus or info.applicationStatus,
+				isNew = info.isNew,
+				comment = info.comment,
+				order = info.displayOrderID or applicantID,
+				members = {},
+				rating = 0,
+			}
+			for index = 1, info.numMembers do
+				local member = ReadApplicantMember(applicantID, index, listing and listing.activityID)
+				if not member then
+					return nil, open, "secret"
+				end
+				applicant.rating = math.max(applicant.rating, member.rating)
+				tinsert(applicant.members, member)
+			end
+			if applicant.status == "invited" then
+				for _, member in ipairs(applicant.members) do
+					member.role = PickRole(member, applicantID, {})
+					open[member.role] = open[member.role] - 1
+				end
+			end
+			tinsert(applicants, applicant)
+		end
+	end
+
+	for _, applicant in ipairs(applicants) do
+		if applicant.status ~= "invited" then
+			local left = CopyTable(open)
+			applicant.fits = true
+			for _, member in ipairs(applicant.members) do
+				member.role = PickRole(member, applicant.id, left)
+				left[member.role] = left[member.role] - 1
+				applicant.fits = applicant.fits and left[member.role] >= 0
+			end
+		else
+			applicant.fits = true
+		end
+	end
+
+	local function Rank(applicant)
+		if applicant.status == "invited" then
+			return 1
+		elseif applicant.status ~= "applied" then
+			return 4
+		end
+		return applicant.fits and 2 or 3
+	end
+	table.sort(applicants, function(a, b)
+		local rankA, rankB = Rank(a), Rank(b)
+		if rankA ~= rankB then
+			return rankA < rankB
+		elseif a.rating ~= b.rating then
+			return a.rating > b.rating
+		end
+		return a.id < b.id
+	end)
+	return applicants, open
+end
+
+function Data.InviteApplicant(applicant)
+	for _, member in ipairs(applicant.members) do
+		if member.role ~= member.assignedRole then
+			C_LFGList.SetApplicantMemberRole(applicant.id, member.index, member.role)
+		end
+	end
+	C_LFGList.InviteApplicant(applicant.id)
+end
+
+function Data.DismissApplicant(applicant)
+	if applicant.status == "applied" then
+		C_LFGList.DeclineApplicant(applicant.id)
+	else
+		C_LFGList.RemoveApplicant(applicant.id)
+	end
+end
+
+-- Formatting ----------------------------------------------------------------
+
+function Data.FormatAge(seconds)
+	if seconds < 60 then
+		return "now"
+	elseif seconds < 3600 then
+		return ("%dm"):format(seconds / 60)
+	end
+	return ("%dh"):format(seconds / 3600)
+end
+
+function Data.ColorRating(rating)
+	if rating <= 0 then
+		return GRAY_FONT_COLOR:WrapTextInColorCode("-")
+	end
+	local color = C_ChallengeMode.GetDungeonScoreRarityColor(rating) or HIGHLIGHT_FONT_COLOR
+	return color:WrapTextInColorCode(BreakUpLargeNumbers(rating))
+end
+
+function Data.ClassColor(class, text)
+	local color = RAID_CLASS_COLORS[class]
+	return color and color:WrapTextInColorCode(text) or text
+end

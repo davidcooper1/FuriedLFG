@@ -1,0 +1,472 @@
+local addonName, ns = ...
+
+-- Left half of the split pane: Blizzard's search box, the active filters and
+-- the search results.
+--
+-- The search box itself stays Blizzard's, moved on top of this pane. Its text
+-- is protected (addons cannot write it) and the client reads it on its own when
+-- a search starts.
+
+local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
+local SearchPane = {}
+ns.SearchPane = SearchPane
+
+local ROW_HEIGHT = 42
+local MEMBER_HEIGHT = 17
+local MAX_CHIPS = 12
+
+local pane
+local results = {}
+local problem
+local expandedID
+
+local function GetSearchPanel()
+	return LFGListFrame.SearchPanel
+end
+
+function SearchPane.Search()
+	local panel = GetSearchPanel()
+	Filters.stale = false
+	expandedID = nil
+	panel.SearchBox:ClearFocus()
+	LFGListSearchPanel_DoSearch(panel)
+	ns.Refresh()
+end
+
+function SearchPane.IsSearching()
+	return GetSearchPanel().searching
+end
+
+-- Puts the cursor in the search box for a preset's key range. If the range is
+-- already typed there, searches right away.
+function SearchPane.SearchForKeys(range)
+	local box = GetSearchPanel().SearchBox
+	if box:GetText() == range then
+		Filters.pendingSearch = nil
+		SearchPane.Search()
+		return
+	end
+	Filters.pendingSearch = range
+	box:SetFocus()
+	box:HighlightText()
+	ns.Refresh()
+end
+
+function SearchPane.GetResults()
+	return results
+end
+
+-- Rows ----------------------------------------------------------------------
+
+local function GetExtent(result)
+	if result.id ~= expandedID then
+		return ROW_HEIGHT
+	end
+	return ROW_HEIGHT + #result.members * MEMBER_HEIGHT + 38
+end
+
+-- Text for the state of my application to a group, or nil when I can sign up.
+local STATUS_TEXT = {
+	applied = { "Applied", "good" },
+	invited = { "Invited", "good" },
+	inviteaccepted = { "Joined", "good" },
+	declined = { LFG_LIST_APP_DECLINED, "warning" },
+	declined_full = { "Full", "warning" },
+	declined_delisted = { LFG_LIST_APP_DECLINED, "warning" },
+	timedout = { LFG_LIST_APP_TIMED_OUT, "muted" },
+	cancelled = { LFG_LIST_APP_CANCELLED, "muted" },
+	failed = { LFG_LIST_APP_CANCELLED, "muted" },
+	invitedeclined = { LFG_LIST_APP_INVITE_DECLINED, "muted" },
+}
+
+function SearchPane.GetStatusText(result)
+	if result.isDelisted then
+		return "Delisted", "muted"
+	end
+	local text = STATUS_TEXT[result.status]
+	if text then
+		return text[1], text[2]
+	end
+end
+
+-- Why signing up is not possible right now, or nil. Mirrors the checks in
+-- Blizzard's LFGListSearchPanel_UpdateButtonStatus.
+local function GetSignUpProblem()
+	local _, active = C_LFGList.GetNumApplications()
+	local tank, healer, damage = C_LFGList.GetAvailableRoles()
+	if C_LFGList.HasActiveEntryInfo() then
+		return "Delist your own group before you sign up for another one."
+	end
+	local queued = LFGListUtil_GetActiveQueueMessage(true)
+	if queued then
+		return queued
+	elseif not LFGListUtil_IsAppEmpowered() then
+		return LFG_LIST_APP_UNEMPOWERED
+	elseif IsInGroup(LE_PARTY_CATEGORY_HOME) and C_LFGList.IsCurrentlyApplying() then
+		return LFG_LIST_APP_CURRENTLY_APPLYING
+	elseif (active or 0) >= MAX_LFG_LIST_APPLICATIONS then
+		return LFG_LIST_HIT_MAX_APPLICATIONS:format(MAX_LFG_LIST_APPLICATIONS)
+	elseif not (tank or healer or damage) then
+		return LFG_LIST_MUST_CHOOSE_SPEC
+	elseif GroupHasOfflineMember(LE_PARTY_CATEGORY_HOME) then
+		return LFG_LIST_OFFLINE_MEMBER
+	end
+end
+
+local function SignUp(row)
+	local panel = GetSearchPanel()
+	if LFGListSearchPanelUtil_CanSelectResult(row.data.id) then
+		LFGListSearchPanel_SelectResult(panel, row.data.id)
+		LFGListSearchPanel_SignUp(panel)
+	end
+end
+
+local function CreateDetails(row)
+	local details = CreateFrame("Frame", nil, row)
+	details:SetPoint("TOPLEFT", 0, -ROW_HEIGHT)
+	details:SetPoint("BOTTOMRIGHT")
+	details.Members = {}
+	for index = 1, 5 do
+		local line = CreateFrame("Frame", nil, details)
+		line:SetHeight(MEMBER_HEIGHT)
+		line:SetPoint("TOPLEFT", 46, -(index - 1) * MEMBER_HEIGHT)
+		line:SetPoint("RIGHT", -8, 0)
+		line.Role = line:CreateTexture(nil, "ARTWORK")
+		line.Role:SetSize(13, 13)
+		line.Role:SetPoint("LEFT")
+		line.Text = UI.Text(line, "GameFontHighlightSmall")
+		line.Text:SetPoint("LEFT", 19, 0)
+		line.Text:SetPoint("RIGHT")
+		details.Members[index] = line
+	end
+	details.SignUp = UI.ActionButton(details, SIGN_UP, 96, function() SignUp(row) end)
+	details.SignUp:SetPoint("BOTTOMLEFT", 46, 8)
+	UI.Tooltip(details.SignUp, function() return details.SignUp.problem end)
+	details.Requirement = UI.Text(details, "GameFontHighlightSmall", "warning")
+	details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
+	return details
+end
+
+local function CreateRow(row)
+	UI.Skin(row, "row", "borderDim")
+	row.Art = row:CreateTexture(nil, "ARTWORK")
+	row.Art:SetSize(32, 32)
+	row.Art:SetPoint("TOPLEFT", 6, -5)
+	row.Short = UI.Text(row, "GameFontNormalSmall", "gold", "CENTER")
+	row.Short:SetPoint("CENTER", row.Art)
+
+	row.Age = UI.Text(row, "GameFontHighlightSmall", "muted", "RIGHT")
+	row.Age:SetPoint("TOPRIGHT", -8, -7)
+	row.Age:SetWidth(30)
+	row.Rating = UI.Text(row, "GameFontHighlightSmall", nil, "RIGHT")
+	row.Rating:SetPoint("TOPRIGHT", -8, -23)
+	row.Rating:SetWidth(40)
+
+	row.Slots = {}
+	for index = 5, 1, -1 do
+		local slot = UI.RoleSlot(row, 18)
+		slot:SetPoint("TOPRIGHT", -58 - (5 - index) * 20, -12)
+		row.Slots[index] = slot
+	end
+
+	row.Title = UI.Text(row, "GameFontNormal")
+	row.Title:SetPoint("TOPLEFT", 46, -6)
+	row.Title:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
+	row.Sub = UI.Text(row, "GameFontHighlightSmall", "muted")
+	row.Sub:SetPoint("TOPLEFT", 46, -23)
+	row.Sub:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
+
+	row:SetScript("OnEnter", function(self)
+		UI.SetFill(self, "rowHover")
+	end)
+	row:SetScript("OnLeave", function(self)
+		UI.SetFill(self, "row")
+	end)
+	row:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		expandedID = expandedID ~= self.data.id and self.data.id or nil
+		ns.Refresh()
+	end)
+end
+
+-- Fills five role slots: members in role order, then open spots.
+function SearchPane.SetSlots(slots, members)
+	local queues = { TANK = {}, HEALER = {}, DAMAGER = {} }
+	for _, member in ipairs(members) do
+		if queues[member.role] then
+			tinsert(queues[member.role], member)
+		end
+	end
+	for index, role in ipairs(Data.SLOTS) do
+		local member = table.remove(queues[role], 1)
+		slots[index]:SetRole(role, member and member.class)
+	end
+end
+
+local ROLE_ORDER = { TANK = 1, HEALER = 2, DAMAGER = 3 }
+
+local function UpdateDetails(row, result)
+	row.Details = row.Details or CreateDetails(row)
+	local details = row.Details
+	details:Show()
+
+	local members = CopyTable(result.members)
+	table.sort(members, function(a, b)
+		return (ROLE_ORDER[a.role] or 4) < (ROLE_ORDER[b.role] or 4)
+	end)
+	for index, line in ipairs(details.Members) do
+		local member = members[index]
+		line:SetShown(member ~= nil)
+		if member then
+			line.Role:SetAtlas(UI.ROLE_ATLAS[member.role] or UI.ROLE_ATLAS.DAMAGER)
+			local text = Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or ""))
+			local name = member.name or (member.isLeader and result.leaderName)
+			if name then
+				text = text .. "  " .. name
+			end
+			if member.isLeader then
+				text = text .. "  |cffb9ae99Leader|r"
+			end
+			if member.isLeaver then
+				text = text .. "  |cffff7a66Leaves keys|r"
+			end
+			line.Text:SetText(text)
+		end
+	end
+
+	local status, color = SearchPane.GetStatusText(result)
+	local signUpProblem = GetSignUpProblem()
+	details.SignUp:SetShown(not status)
+	details.SignUp:SetEnabled(not signUpProblem)
+	details.SignUp.problem = signUpProblem
+
+	-- The requirement comes after the button and only when the leader set one.
+	local needs = {}
+	if result.requiredRating > 0 then
+		tinsert(needs, BreakUpLargeNumbers(result.requiredRating) .. " rating")
+	end
+	if result.requiredItemLevel > 0 then
+		tinsert(needs, result.requiredItemLevel .. " item level")
+	end
+	details.Requirement:ClearAllPoints()
+	if status then
+		details.Requirement:SetPoint("BOTTOMLEFT", 46, 13)
+		details.Requirement:SetText(status)
+		details.Requirement:SetTextColor(UI.Color(color))
+	else
+		details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
+		details.Requirement:SetText(#needs > 0 and "Needs " .. table.concat(needs, ", ") or "")
+		details.Requirement:SetTextColor(UI.Color("warning"))
+	end
+end
+
+function SearchPane.SetArt(texture, short, groupID)
+	local dungeon = Data.GetDungeon(groupID)
+	if dungeon and dungeon.texture and dungeon.texture ~= 0 then
+		texture:SetTexture(dungeon.texture)
+		short:SetText("")
+	else
+		texture:SetColorTexture(UI.Color("darker"))
+		short:SetText(dungeon and dungeon.short or "")
+	end
+end
+
+local function GetPlaystyleLabel(playstyle)
+	local option = playstyle and Filters.PLAYSTYLES[playstyle]
+	return option and option.label
+end
+
+-- "Murder Row, Relaxed". The difficulty is named when it is not Mythic+.
+function SearchPane.GetSubtitle(result)
+	local dungeon = Data.GetDungeon(result.groupID)
+	local activity = result.activity
+	local text = activity and activity.isMythicPlusActivity and dungeon and dungeon.name or result.activityName
+	local playstyle = GetPlaystyleLabel(result.playstyle)
+	return playstyle and text .. ", " .. playstyle or text
+end
+
+local function UpdateRow(row, result)
+	local expanded = result.id == expandedID
+	UI.SetBorder(row, expanded and "selected" or "borderDim")
+	SearchPane.SetArt(row.Art, row.Short, result.groupID)
+	row.Title:SetText(result.title)
+	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
+	row.Sub:SetText(SearchPane.GetSubtitle(result))
+	SearchPane.SetSlots(row.Slots, result.members)
+
+	local status, color = SearchPane.GetStatusText(result)
+	row.Age:SetWidth(status and 54 or 30)
+	row.Age:SetText(status or Data.FormatAge(result.age))
+	row.Age:SetTextColor(UI.Color(color or "muted"))
+	row.Rating:SetText(Data.ColorRating(result.rating))
+	row:SetAlpha((Filters.IsDeclined(result.status) or result.isDelisted) and 0.5 or 1)
+
+	if expanded then
+		UpdateDetails(row, result)
+	elseif row.Details then
+		row.Details:Hide()
+	end
+end
+
+-- Pane ----------------------------------------------------------------------
+
+local function UpdateChips()
+	local active = Filters.GetActive()
+	local x, y, width = 0, 0, pane.Chips:GetWidth()
+	for index, chip in ipairs(pane.Chips.Buttons) do
+		local filter = active[index]
+		chip:SetShown(filter ~= nil)
+		if filter then
+			chip.clear = filter.clear
+			chip:SetLabel(filter.label .. "  |cffb9ae99x|r")
+			chip:FitWidth(14)
+			if x > 0 and x + chip:GetWidth() > width then
+				x, y = 0, y + 23
+			end
+			chip:ClearAllPoints()
+			chip:SetPoint("TOPLEFT", x, -y)
+			x = x + chip:GetWidth() + 4
+		end
+	end
+	pane.Chips:SetHeight(#active > 0 and y + 24 or 1)
+end
+
+local function UpdateSummary(shown, total)
+	local text
+	if #results == 0 then
+		text = ""
+	elseif shown == total then
+		text = total == 1 and "1 group" or total .. " groups"
+	else
+		text = shown .. " of " .. total .. " groups"
+	end
+	pane.Count:SetText(text)
+	local sort = Filters.GetSort()
+	for _, button in ipairs(pane.Sorts) do
+		button:SetSelected(button.key == sort)
+	end
+end
+
+local function UpdateMessage(shown)
+	local panel = GetSearchPanel()
+	local text, button
+	if problem == "secret" then
+		text = "Listings are hidden during an active key, a PvP match or a boss fight."
+	elseif panel.searching then
+		text = SEARCHING
+	elseif panel.searchFailed then
+		text, button = LFG_LIST_SEARCH_FAILED, "Search again"
+	elseif #results == 0 then
+		text, button = pane.hasSearched and LFG_LIST_NO_RESULTS_FOUND or "Search to see other groups next to your applicants.",
+			pane.hasSearched and "Search again" or "Search groups"
+	elseif shown == 0 then
+		text, button = "No group in these results matches your filters.", "Search again"
+	end
+	pane.Message:SetShown(text ~= nil)
+	pane.Message.Text:SetText(text or "")
+	pane.Message.Button:SetShown(button ~= nil)
+	pane.Message.Button:SetText(button or "")
+	pane.List:SetShown(text == nil)
+end
+
+function SearchPane.Update()
+	local read
+	read, problem = Data.GetResults()
+	results = read or {}
+	if #results > 0 then
+		pane.hasSearched = true
+	end
+	local shown = Filters.Apply(results)
+
+	UpdateChips()
+	UpdateSummary(#shown, #results)
+	UpdateMessage(#shown)
+	pane.List:SetRows(shown)
+
+	local pending = Filters.pendingSearch
+	pane.Hint:SetShown(pending ~= nil)
+	pane.Hint.Text:SetText(pending and ("Type |cffffd55c%s|r above and press Enter."):format(pending) or "")
+	pane.Search:SetText(Filters.stale and "Search again" or REFRESH)
+end
+
+function SearchPane.OnSearchStarted()
+	Filters.stale = false
+	Filters.pendingSearch = nil
+	pane.hasSearched = true
+	expandedID = nil
+	ns.Refresh()
+end
+
+function SearchPane.Create(parent)
+	pane = CreateFrame("Frame", nil, parent)
+	SearchPane.frame = pane
+	UI.Skin(pane, "dark", "border")
+
+	-- Blizzard's search box is anchored to this strip by SplitPane.lua.
+	pane.BoxAnchor = CreateFrame("Frame", nil, pane)
+	pane.BoxAnchor:SetPoint("TOPLEFT", 14, -8)
+	pane.BoxAnchor:SetPoint("TOPRIGHT", -112, -8)
+	pane.BoxAnchor:SetHeight(22)
+	pane.Search = UI.ActionButton(pane, REFRESH, 98, SearchPane.Search)
+	pane.Search:SetPoint("TOPRIGHT", -8, -8)
+
+	pane.Chips = CreateFrame("Frame", nil, pane)
+	pane.Chips:SetPoint("TOPLEFT", 8, -36)
+	pane.Chips:SetPoint("TOPRIGHT", -8, -36)
+	pane.Chips.Buttons = {}
+	for index = 1, MAX_CHIPS do
+		local chip = UI.FlatButton(pane.Chips, "", function(self) self.clear() end)
+		UI.Tooltip(chip, "Remove this filter")
+		pane.Chips.Buttons[index] = chip
+	end
+
+	pane.Bar = CreateFrame("Frame", nil, pane)
+	pane.Bar:SetHeight(20)
+	pane.Bar:SetPoint("TOPLEFT", pane.Chips, "BOTTOMLEFT", 0, -2)
+	pane.Bar:SetPoint("TOPRIGHT", pane.Chips, "BOTTOMRIGHT", 0, -2)
+	pane.Count = UI.Text(pane.Bar, "GameFontHighlightSmall", "muted")
+	pane.Count:SetPoint("LEFT", 2, 0)
+	pane.Sorts = {}
+	local previous
+	for index = #Filters.SORTS, 1, -1 do
+		local sort = Filters.SORTS[index]
+		local button = UI.FlatButton(pane.Bar, sort.label, function(self) Filters.SetSort(self.key) end)
+		button.key = sort.key
+		button:FitWidth(16)
+		if previous then
+			button:SetPoint("RIGHT", previous, "LEFT", -4, 0)
+		else
+			button:SetPoint("RIGHT")
+		end
+		previous = button
+		tinsert(pane.Sorts, button)
+	end
+
+	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted")
+	pane.Footer:SetPoint("BOTTOMLEFT", 10, 8)
+	pane.Footer:SetText("The game returns up to 100 groups per search.")
+
+	pane.List = UI.List(pane, { extent = GetExtent, create = CreateRow, update = UpdateRow })
+	pane.List:SetPoint("TOPLEFT", pane.Bar, "BOTTOMLEFT", 0, -5)
+	pane.List:SetPoint("BOTTOMRIGHT", -4, 26)
+
+	pane.Message = CreateFrame("Frame", nil, pane)
+	pane.Message:SetAllPoints(pane.List)
+	pane.Message.Text = UI.Text(pane.Message, "GameFontHighlight", "muted", "CENTER")
+	pane.Message.Text:SetWordWrap(true)
+	pane.Message.Text:SetWidth(280)
+	pane.Message.Text:SetPoint("CENTER", 0, 24)
+	pane.Message.Button = UI.ActionButton(pane.Message, "Search groups", 130, SearchPane.Search)
+	pane.Message.Button:SetPoint("TOP", pane.Message.Text, "BOTTOM", 0, -12)
+
+	pane.Hint = CreateFrame("Frame", nil, pane)
+	pane.Hint:SetHeight(24)
+	pane.Hint:SetPoint("TOPLEFT", pane.BoxAnchor, "BOTTOMLEFT", -6, -3)
+	pane.Hint:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, -33)
+	pane.Hint:SetFrameLevel(pane:GetFrameLevel() + 20)
+	pane.Hint:EnableMouse(true)
+	UI.Skin(pane.Hint, "window", "selected")
+	pane.Hint.Text = UI.Text(pane.Hint, "GameFontHighlightSmall", "white")
+	pane.Hint.Text:SetPoint("LEFT", 8, 0)
+	return pane
+end
