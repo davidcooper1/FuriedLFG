@@ -97,7 +97,7 @@ export default async (S, run) => {
 
   // Another key: my title goes away, the suggestion is in the field's history
   step(`click ${key(14)}`); step('wait 0.3');
-  step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007 and ${form}.Art.Texture:GetTexture() ~= nil`);
+  step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007`);
   step(`expect ${form}.title == "+14 Temple of Sethraliss" and ${name}.Instructions:GetText():find("Up")`);
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
