@@ -118,6 +118,16 @@ function L.IsPlayerAuthenticatedForLFG() return true end
 function L.ListingUsesEndgameEditRestrictions() return false end
 function L.GetAvailableRoles() return true, false, true end
 
+-- The simulator refuses the real one from an addon. Another published addon
+-- calls it in game, so this assumes that it works: "+13" for the own key.
+function L.SetEntryTitle(activityID)
+	demo.titleCalls = (demo.titleCalls or 0) + 1
+	FLFG_SECURE(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
+end
+function L.ClearCreationTextFields()
+	FLFG_SECURE('LFGListFrame.EntryCreation.Name:SetText("") LFGListFrame.EntryCreation.Description.EditBox:SetText("")')
+end
+
 local filter
 function L.GetAdvancedFilter()
 	filter = filter or {

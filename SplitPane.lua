@@ -7,8 +7,7 @@ local addonName, ns = ...
 --
 -- Blizzard shows one panel at a time, so this is a frame of our own on top of
 -- both. The two Blizzard panels stay shown underneath, because their search
--- box and their Back, Edit, Delist, Auto Accept and Start a Group buttons are
--- moved into the split pane and keep working as Blizzard wrote them.
+-- box and their Back, Edit, Delist and Auto Accept buttons are moved into the split pane and keep working as Blizzard wrote them.
 
 local UI, Data, Filters, Keys = ns.UI, ns.Data, ns.Filters, ns.Keys
 local SearchPane, ApplicantPane, FilterPane, KeyForm = ns.SearchPane, ns.ApplicantPane, ns.FilterPane, ns.KeyForm
@@ -96,26 +95,24 @@ local function BorrowWidgets()
 		button:SetPoint("BOTTOMLEFT", right, "BOTTOMLEFT", 8, 4)
 	end)
 
-	-- Its scroll box clips it, so this one also needs a new parent. Its click
-	-- handler uses the global search panel, not its parent.
-	local start = searchPanel.ScrollBox.StartGroupButton
-	Borrow(start, level, function(button)
-		button:SetParent(right.Card)
-		button:SetPoint("BOTTOMLEFT", right.Card, "BOTTOMLEFT", 46, 7)
-		button:SetFrameLevel(split:GetFrameLevel() + level)
-	end)
-	start:SetShown(not C_LFGList.HasActiveEntryInfo())
-
-	-- The title of a listing for a party member's key.
-	local title = LFGListFrame.EntryCreation.Name
+	-- The text fields of a listing. They go on an anchor frame inside the form,
+	-- not on the form itself: Blizzard's title field runs the checks of
+	-- Blizzard's own form on its parent if that has a selected activity.
+	local creation = LFGListFrame.EntryCreation
 	if KeyForm.IsOpen() then
-		Borrow(title, 20, function(box)
-			box:SetParent(KeyForm.frame)
-			box:SetPoint("LEFT", KeyForm.frame.NameAnchor, "LEFT")
-			box:SetPoint("RIGHT", KeyForm.frame.NameAnchor, "RIGHT")
+		local form = KeyForm.frame
+		Borrow(creation.Name, 20, function(box)
+			box:SetParent(form.NameAnchor)
+			box:SetPoint("LEFT")
+			box:SetPoint("RIGHT")
+		end)
+		Borrow(creation.Description, 20, function(box)
+			box:SetParent(form.DescriptionAnchor)
+			box:SetPoint("TOPLEFT")
 		end)
 	else
-		Return(title)
+		Return(creation.Name)
+		Return(creation.Description)
 	end
 end
 

@@ -1,11 +1,12 @@
 local addonName, ns = ...
 
 -- Right half of the split pane, first tab. While the group is listed it shows
--- the listing and its applicants. Otherwise it shows a card to list my own key,
--- the keys of my party and the groups I applied to.
+-- the listing and its applicants. Otherwise it is called "Find a key" and shows
+-- a row that opens the page to list a key (KeyForm.lua), and the groups I
+-- applied to. On that page the list holds the keys of the group.
 --
--- Edit, Delist, Auto Accept and Start a Group are Blizzard's own buttons,
--- moved here by SplitPane.lua.
+-- Edit, Delist and Auto Accept are Blizzard's own buttons, moved here by
+-- SplitPane.lua.
 
 local UI, Data, Keys, KeyForm = ns.UI, ns.Data, ns.Keys, ns.KeyForm
 local ApplicantPane = {}
@@ -14,6 +15,8 @@ ns.ApplicantPane = ApplicantPane
 local MEMBER_HEIGHT = 38
 local HEADER_HEIGHT = 20
 local TOGETHER_HEIGHT = 15
+
+local KEYSTONE_ICON = "Interface\\Icons\\INV_Relics_Hourglass"
 
 local pane
 
@@ -81,7 +84,12 @@ local function CreateMember(row, index)
 end
 
 local function CreateRow(row)
-	UI.RowSkin(row)
+	UI.RowSkin(row, true)
+	-- Only keys take the mouse.
+	row:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		KeyForm.Select(self.data.key)
+	end)
 
 	row.Header = UI.Text(row, "GameFontHighlightSmall", "muted")
 	row.Header:SetPoint("BOTTOMLEFT", 4, 4)
@@ -118,13 +126,7 @@ local function CreateRow(row)
 	row.Status:SetWordWrap(true)
 	row.Members = {}
 
-	row.List = UI.ActionButton(row, "List", 58, function()
-		KeyForm.Open(row.data.key)
-	end)
-	row.List:SetPoint("RIGHT", -6, 0)
-	UI.Tooltip(row.List, function() return row.List.problem end)
-
-	-- An application of mine, or a key of the party
+	-- An application of mine, or a key of the group
 	row.Art = UI.DungeonIcon(row, 34)
 	row.Art:SetPoint("LEFT", 5, 0)
 	row.Title = UI.Text(row, "GameFontNormal", "gold")
@@ -238,9 +240,6 @@ local function UpdateKey(row, key)
 	row.Title:SetText(("+%d %s"):format(key.level, key.dungeonName))
 	row.Sub:SetText(key.owner .. (key.rating > 0 and "  " .. Data.ColorRating(key.rating) or ""))
 	row.Dismiss:Hide()
-	local problem = Keys.GetProblem(key)
-	row.List:SetEnabled(not problem)
-	row.List.problem = problem
 	row:SetAlpha(1)
 end
 
@@ -248,14 +247,14 @@ local function UpdateRow(row, data)
 	local isHeader = data.kind == "header"
 	local isApplication = data.kind == "application"
 	local isKey = data.kind == "key"
-	row:EnableMouse(false)
+	row:EnableMouse(isKey)
+	row.Selected:SetShown(isKey and KeyForm.IsSelected(data.key))
 	row.Header:SetShown(isHeader)
 	row.Fill:SetShown(not isHeader)
 	for _, part in ipairs(DUNGEON_PARTS) do
 		row[part]:SetShown(isApplication or isKey)
 	end
 	row.Status:SetShown(not isHeader and not isKey)
-	row.List:SetShown(isKey)
 	if data.kind ~= "applicant" then
 		row.Together:Hide()
 		row.Invite:Hide()
@@ -322,23 +321,12 @@ local function UpdateListed(listing)
 	return rows, #rows == 0 and "No applicants yet." or nil, count
 end
 
-local function UpdateUnlisted()
-	local activityID, groupID, level = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
-	local dungeon = groupID and Data.GetDungeon(groupID)
-	local card = pane.Card
-	card.Art:SetDungeon(dungeon)
-	if activityID and level and level > 0 then
-		card.Title:SetText("List your +" .. level)
-		card.Sub:SetText(dungeon and dungeon.name or C_LFGList.GetActivityFullName(activityID) or "")
-	else
-		card.Title:SetText("List your own group")
-		card.Sub:SetText("Applicants show up here while you search.")
-	end
-
-	local rows, count = {}, 0
-	local keys, without = Keys.GetPartyKeys()
+-- The page to list a key: the keys of the group, to choose from.
+local function UpdateKeyPage()
+	local rows = {}
+	local keys, without = Keys.GetGroupKeys()
 	if #keys > 0 then
-		tinsert(rows, { kind = "header", text = "Party keys" })
+		tinsert(rows, { kind = "header", text = "Group keys" })
 		for _, key in ipairs(keys) do
 			tinsert(rows, { kind = "key", key = key })
 		end
@@ -346,50 +334,65 @@ local function UpdateUnlisted()
 	if #without > 0 then
 		tinsert(rows, { kind = "header", text = "No key known for " .. table.concat(without, ", ") })
 	end
+	return rows, #rows == 0 and "You have no key. Choose any dungeon above." or nil
+end
 
+local function UpdateUnlisted()
+	local key = Keys.GetOwnKey()
+	local row = pane.ListKey
+	if key then
+		row.Art:SetDungeon(key.dungeon)
+		row.Sub:SetText(("Your key: +%d %s"):format(key.level, key.dungeonName))
+	else
+		row.Art:SetDungeon({ texture = KEYSTONE_ICON })
+		row.Sub:SetText("You have no key, but you can list another one.")
+	end
+
+	local rows, count = {}, 0 -- count: still waiting for an answer
 	local applications, problem = Data.GetApplications()
 	if problem then
-		return rows, #rows == 0 and "Applications are hidden during an active key, a PvP match or a boss fight." or nil
-	end
-	if #rows > 0 and #applications > 0 then
-		tinsert(rows, { kind = "header", text = "My applications" })
+		return rows, "Applications are hidden during an active key, a PvP match or a boss fight."
 	end
 	for _, application in ipairs(applications) do
 		count = count + (application.status == "applied" and 1 or 0)
 		tinsert(rows, { kind = "application", application = application })
 	end
-	return rows, #rows == 0 and "You have not signed up for a group yet." or nil, count
+	if #rows > 0 then
+		tinsert(rows, 1, { kind = "header", text = count > 0 and ("My applications (%d pending)"):format(count) or "My applications" })
+	end
+	return rows, #rows == 0 and "You have not signed up for a group yet." or nil
 end
 
 function ApplicantPane.Update()
 	local listing, listingProblem = Data.GetListing()
 	local isListed = C_LFGList.HasActiveEntryInfo()
+	if isListed then
+		KeyForm.Close()
+	end
 	local rows, message, count
+	local top = pane.Card
 	if listing then
 		rows, message, count = UpdateListed(listing)
 	elseif listingProblem or isListed then
 		rows, message = {}, "Your listing is hidden during an active key, a PvP match or a boss fight."
+	elseif KeyForm.IsOpen() then
+		top = KeyForm.frame
+		rows, message = UpdateKeyPage()
 	else
-		rows, message, count = UpdateUnlisted()
+		top = pane.ListKey
+		rows, message = UpdateUnlisted()
 	end
 
-	if isListed then
-		KeyForm.Close()
-	end
-	local card = pane.Card
-	card:SetShown(not KeyForm.IsOpen())
-	for _, slot in ipairs(card.Slots) do
-		slot:SetShown(isListed)
-	end
-	card.Need:SetShown(isListed)
+	pane.Card:SetShown(isListed)
+	pane.ListKey:SetShown(top == pane.ListKey)
 	pane.Message:SetText(message or "")
 	pane.List:SetRows(rows)
 	local showFooter = isListed and not LFGListUtil_IsEntryEmpowered()
 	pane.Footer:SetShown(showFooter)
-	pane.List:SetPoint("TOPLEFT", KeyForm.IsOpen() and KeyForm.frame or card, "BOTTOMLEFT", 0, -6)
+	pane.List:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -6)
 	pane.List:SetPoint("BOTTOMRIGHT", -4, showFooter and 28 or 8)
 
-	pane.tabLabel = isListed and "Applicants" or "My applications"
+	pane.tabLabel = isListed and "Applicants" or "Find a key"
 	pane.tabCount = count or 0
 end
 
@@ -433,6 +436,29 @@ function ApplicantPane.Create(parent)
 	card.Sub:SetPoint("RIGHT", card.Slots[1], "LEFT", -8, 0)
 	card.Need = UI.Text(card, "GameFontHighlightSmall", "white")
 	card.Need:SetPoint("BOTTOMLEFT", 8, 9)
+
+	local row = CreateFrame("Button", nil, pane)
+	pane.ListKey = row
+	row:SetHeight(48)
+	row:SetPoint("TOPLEFT", 8, -8)
+	row:SetPoint("TOPRIGHT", -8, -8)
+	UI.RowSkin(row, true)
+	row:SetScript("OnClick", function()
+		UI.PlayClick()
+		KeyForm.Open()
+	end)
+	row.Art = UI.DungeonIcon(row, 36)
+	row.Art:SetPoint("LEFT", 6, 0)
+	row.Title = UI.Text(row, "GameFontNormal", "gold")
+	row.Title:SetPoint("TOPLEFT", 50, -9)
+	row.Title:SetText("List a key?")
+	row.Sub = UI.Text(row, "GameFontHighlightSmall", "muted")
+	row.Sub:SetPoint("TOPLEFT", 50, -27)
+	row.Sub:SetPoint("RIGHT", -24, 0)
+	row.Arrow = row:CreateTexture(nil, "ARTWORK")
+	row.Arrow:SetAtlas("common-icon-forwardarrow")
+	row.Arrow:SetSize(14, 14)
+	row.Arrow:SetPoint("RIGHT", -8, 0)
 
 	local form = KeyForm.Create(pane)
 	form:SetPoint("TOPLEFT", 8, -8)

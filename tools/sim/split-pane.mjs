@@ -11,6 +11,7 @@ export default async (S, run) => {
   const step = s => run.run(s);
   const secure = code => { const r = S.exec(code, '=dummy-data'); if (!r.ok) throw new Error(r.error); };
   S.fn('FLFG_FIRE', a => { const event = a.str(1), args = [2, 3, 4, 5].map(i => a.js ? a.js(i) : undefined); S.later(() => S.fire(event, ...args)); });
+  S.fn('FLFG_SECURE', a => { const r = S.exec(a.str(1), '=game'); if (!r.ok) throw new Error(r.error); });
   secure(fs.readFileSync(path.join(here, 'dummy-data.lua'), 'utf8'));
   // Park the mouse first, so that no tooltip covers the pane
   const shot = name => { step('move 5 5'); step('wait 0.1'); step(`shot ${path.join(shots, name)}`); };
@@ -43,6 +44,7 @@ export default async (S, run) => {
   step('click LFGListFrame.CategorySelection.FindGroupButton');
   step('wait 1');
   visible(NS);
+  step(`expect ${NS}.ApplicantTab:GetText() == "Find a key" and ${NS}.Applicants.ListKey:IsVisible() and not ${NS}.Applicants.Card:IsShown()`);
   // The simulator draws tiled textures unflipped, which breaks the middle of Blizzard's top tabs
   secure(`for _, tab in ipairs({ ${NS}.ApplicantTab, ${NS}.FilterTab }) do
     for _, key in ipairs({ "Middle", "MiddleActive", "MiddleHighlight" }) do tab[key]:SetHorizTile(false) end end`);
@@ -71,40 +73,64 @@ export default async (S, run) => {
   step(`secure for index, message in ipairs({ "14,507,2874", "0,0,2210", "12,501,2455" }) do
     FLFG_FIRE("CHAT_MSG_ADDON", "LibKS", message, "PARTY", UnitName("party" .. index) .. "-" .. GetRealmName()) end`.replace(/\n\s*/g, ' '));
   step('wait 0.5');
-  const key = 'FLFG_ROW(FuriedLFGSplitPane.Applicants, function(d) return d.key and d.key.level == 14 end)';
-  visible(`${key}.List`);
-  shot('8-party-keys.png');
-  step(`click ${key}.List`); step('wait 0.3');
+  const key = level => `FLFG_ROW(FuriedLFGSplitPane.Applicants, function(d) return d.key and d.key.level == ${level} end)`;
   const form = `${NS}.Applicants.KeyForm`;
-  visible(`${form}.List`);
-  step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
-  step(`click ${form}.Style`); step('wait 0.2');
+  const name = 'LFGListFrame.EntryCreation.Name', description = 'LFGListFrame.EntryCreation.Description.EditBox';
   secure(`function FLFG_MENU(text)
     for _, item in ipairs({ Menu.GetManager():GetOpenMenu():GetChildren() }) do
       if item:IsVisible() and item.fontString and item.fontString:GetText() == text then return item end
     end
   end`);
+
+  // Opens on my own key, with the title from the game
+  step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
+  visible(`${form}.List`); visible(name); visible(description);
+  step(`expect ${form}.key.isOwn and ${name}:GetText() == "+13" and ${form}.selectedActivity == 1002`);
+  for (const level of [14, 13, 12]) visible(key(level));
+  step(`expect ${key(13)}.Selected:IsShown() and not ${key(14)}.Selected:IsShown()`);
+  shot('8-list-own-key.png');
+  step(`click ${form}.List`);
+  step(`expect ${form}.Message:GetText() == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
+  step(`click ${form}.Style`); step('wait 0.2');
   step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
+
+  // Another key: my title goes away, the suggestion is in the field's history
+  step(`click ${key(14)}`); step('wait 0.3');
+  step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007 and ${form}.Level:GetText() == "+14"`);
+  step(`expect ${form}.title == "+14 Temple of Sethraliss" and ${name}.Instructions:GetText():find("Up")`);
+  step(`expect not ${name}:HasFocus()`);
+  shot('9-list-party-key.png');
   step(`click ${form}.List`);
   step(`expect ${form}.Message:GetText() == LFG_LIST_MUST_HAVE_NAME`);
-  step(`click ${key}.List`); step('wait 0.3');
-  step(`expect ${form}.title == "+14 Temple of Sethraliss"`);
-  step('expect LFGListFrame.EntryCreation.Name.Instructions:GetText():find("Up")');
-  step('expect not LFGListFrame.EntryCreation.Name:HasFocus()');
-  step('click LFGListFrame.EntryCreation.Name'); step('type +14 Temple of Sethraliss');
-  shot('9-list-party-key.png');
+  step(`click ${name}`); step('type +14 ToS, vault run');
+  step(`click ${description}`); step('type Relaxed run, bring a kick');
+  step('wait 0.2');
+  shot('10-typed.png');
+
+  // Changing the key keeps what was typed, and warns about the level
+  step(`click ${key(12)}`); step('wait 0.3');
+  step(`expect ${name}:GetText() == "+14 ToS, vault run" and ${description}:GetText() == "Relaxed run, bring a kick"`);
+  step(`expect ${form}.Message:GetText():find("Check the title")`);
+
+  // Any dungeon from the menu
+  step(`click ${form}.Dungeon`); step('wait 0.2');
+  step('click FLFG_MENU("Ruby Life Pools")'); step('wait 0.3');
+  step(`expect ${form}.selectedActivity == 1008 and ${form}.Level:GetText() == nil or ${form}.Level:GetText() == ""`);
+  step(`click ${key(14)}`); step('wait 0.3');
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1007 and FLFG_DEMO.created.generalPlaystyle == 2');
-  step(`click ${form}.Cancel`); step('wait 0.3');
-  step(`expect not ${form}:IsShown() and ${NS}.Applicants.Card:IsShown()`);
-  step('expect LFGListFrame.EntryCreation.Name:GetParent() == LFGListFrame.EntryCreation');
+
+  // Back, and the fields are Blizzard's again
+  step(`click ${form}.Back`); step('wait 0.3');
+  step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown()`);
+  step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and LFGListFrame.EntryCreation.Description:GetParent() == LFGListFrame.EntryCreation`);
 
   // Blizzard's own form still works from its own button
-  step('click LFGListFrame.SearchPanel.ScrollBox.StartGroupButton'); step('wait 0.3');
-  step('expect LFGListFrame.activePanel == LFGListFrame.EntryCreation');
-  visible('LFGListFrame.EntryCreation.Name');
+  step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible()`);
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  step('expect LFGListFrame.activePanel == LFGListFrame.EntryCreation');
+  visible(name);
   step('click LFGListFrame.EntryCreation.CancelButton');
   step('click LFGListFrame.CategorySelection.FindGroupButton'); step('wait 1');
   visible(NS);

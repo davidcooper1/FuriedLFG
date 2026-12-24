@@ -86,7 +86,7 @@ function Data.GetSeasonDungeons()
 end
 
 function Data.GetDungeon(groupID)
-	if not seasonDungeons then
+	if not seasonDungeons or #seasonDungeons == 0 then
 		Data.GetSeasonDungeons()
 	end
 	return byGroup[groupID]

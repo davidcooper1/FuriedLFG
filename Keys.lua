@@ -39,10 +39,31 @@ local function GetMemberName(unit)
 	return memberNames[unit]
 end
 
--- Keys of the other party members, highest first, and the names of those who
--- did not answer or have no key.
-function Keys.GetPartyKeys()
-	local keys, without = {}, {}
+-- My own keystone, or nil.
+function Keys.GetOwnKey()
+	local activityID, groupID, level = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
+	if not activityID or not level or level <= 0 then
+		return nil
+	end
+	local dungeon = Data.GetDungeon(groupID)
+	local _, class = Data.GetUnitClass("player")
+	return {
+		id = "player",
+		isOwn = true,
+		owner = Data.ClassColor(class, UnitNameUnmodified("player")),
+		level = level,
+		rating = 0,
+		activityID = activityID,
+		groupID = groupID,
+		dungeon = dungeon,
+		dungeonName = dungeon and dungeon.name or C_LFGList.GetActivityFullName(activityID) or UNKNOWN,
+	}
+end
+
+-- Keys of the group with mine, highest first, and the names of those who did
+-- not answer or have no key.
+function Keys.GetGroupKeys()
+	local keys, without = { Keys.GetOwnKey() }, {}
 	for index = 1, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
 		local unit = "party" .. index
 		local name = GetMemberName(unit)
@@ -53,6 +74,7 @@ function Keys.GetPartyKeys()
 			if key and key.level > 0 then
 				local dungeon = Data.GetDungeonByChallenge(key.challengeID)
 				tinsert(keys, {
+					id = name,
 					owner = shortName,
 					level = key.level,
 					rating = key.rating,
@@ -73,15 +95,24 @@ function Keys.GetPartyKeys()
 	return keys, without
 end
 
+-- The Mythic+ activity to list a key under, or nil.
+function Keys.GetActivity(key)
+	return key.activityID or key.dungeon and Data.GetKeystoneActivity(key.dungeon)
+end
+
 -- Why the key cannot be listed now, or nil. The rules for starting a group are
 -- those of Blizzard's own button.
 function Keys.GetProblem(key)
-	local activityID = key.dungeon and Data.GetKeystoneActivity(key.dungeon)
+	if not key.dungeonName then
+		return "Choose a dungeon."
+	end
+	local activityID = Keys.GetActivity(key)
 	if not activityID then
 		return "This dungeon cannot be listed as a Mythic+ group."
 	end
-	-- Without this the title field is locked, and Blizzard lists own keys only.
-	if IsActivityLockedForCustomText(GROUP_FINDER_CATEGORY_ID_DUNGEONS, activityID) then
+	-- Without an authenticator the text fields are locked, and the game lists
+	-- own keys only.
+	if not key.isOwn and IsActivityLockedForCustomText(GROUP_FINDER_CATEGORY_ID_DUNGEONS, activityID) then
 		return LFG_AUTHENTICATOR_BUTTON_MYTHIC_PLUS_TOOLTIP
 	end
 	local start = LFGListFrame.SearchPanel.ScrollBox.StartGroupButton
