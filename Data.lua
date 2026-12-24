@@ -346,7 +346,7 @@ local function ReadApplicantMember(applicantID, index, activityID)
 		itemLevel = math.floor(itemLevel or 0),
 		offers = { TANK = tank, HEALER = healer, DAMAGER = damage },
 		assignedRole = assignedRole,
-		isFriend = relationship and relationship ~= "" and relationship ~= "none",
+		relationship = relationship, -- "friend", "guild" or nil
 		rating = score or 0,
 		spec = specName or className,
 		isLeaver = isLeaver,

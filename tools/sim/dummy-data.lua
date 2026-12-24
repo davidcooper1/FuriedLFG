@@ -90,7 +90,7 @@ local function MakeApplicants()
 		Applicant(2, "applied", Member("Ashveil-Illidan", "MAGE", 64, 681.2, 2655, 12, "D", "D")),
 		Applicant(3, "applied", Member("Lumira-Area52", "PRIEST", 256, 679.9, 2490, 11, "HD", "H", "friend")),
 		Applicant(4, "applied", Member("Grenn-Dalaran", "ROGUE", 260, 676.3, 2388, 12, "D", "D"),
-			Member("Sable-Dalaran", "WARLOCK", 267, 678.8, 2401, 12, "D", "D")),
+			Member("Sable-Dalaran", "WARLOCK", 267, 678.8, 2401, 12, "D", "D", "guild")),
 		Applicant(5, "applied", Member("Ironhide-Tichondrius", "WARRIOR", 73, 683.0, 2790, 14, "T", "T")),
 		Applicant(6, "applied", Member("Zephra-Proudmoore", "SHAMAN", 264, 670.5, 2105, 0, "HD", "H", nil, true)),
 	}
@@ -167,7 +167,42 @@ function L.GetSearchResultMemberCounts(id)
 	return counts
 end
 function L.GetSearchResultEncounterInfo() return nil end
-function L.GetSearchResultFriends() return {}, {}, {} end
+-- Group 3: a Battle.net friend leads, one is in it without a match, and there
+-- is a WoW friend who is also in the guild, a guild member and a member of a
+-- community (who are matched in this order).
+results[3].numBNetFriends, results[3].numCharFriends, results[3].numGuildMates = 2, 1, 2
+results[3].members[2].name = "Brakka"
+results[3].members[1].name = "Korrash-Illidan"
+results[3].members[3].name = "Vexley"
+results[3].members[4].name = "Dornan-Area52"
+function L.GetSearchResultFriends(id)
+	if id == 2 then return { "Sylwen#1234" }, {}, {} end
+	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
+	return {}, {}, {}
+end
+function BNGetNumFriends() return 2, 2, 0, 0 end
+function C_BattleNet.GetFriendAccountInfo(friendIndex)
+	local name = friendIndex == 2 and "Ash" or "Korr"
+	return { accountName = name, battleTag = name .. "#1122", gameAccountInfo = {} }
+end
+function C_BattleNet.GetFriendNumGameAccounts() return 1 end
+function C_BattleNet.GetFriendGameAccountInfo(friendIndex)
+	if friendIndex == 2 then
+		return { clientProgram = BNET_CLIENT_WOW, wowProjectID = WOW_PROJECT_ID, characterName = "Ashveil", realmName = "Illidan", classFilename = "MAGE" }
+	end
+	return { clientProgram = BNET_CLIENT_WOW, wowProjectID = WOW_PROJECT_ID, characterName = "Korrash", realmName = "Illidan", classFilename = "EVOKER" }
+end
+function GetNormalizedRealmName() return "Stormrage" end
+function C_Club.GetSubscribedClubs() return { { clubId = 1, name = "Weekend Keys", clubType = Enum.ClubType.Character } } end
+function C_Club.AreMembersReady() return demo.membersReady or false end
+function C_Club.FocusMembers(clubID)
+	C_Timer.After(0.1, function() demo.membersReady = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
+end
+function C_Club.GetClubMembers() return demo.membersReady and { 1, 2, 3 } or {} end
+function C_Club.GetMemberInfo(_, id)
+	return ({ { name = "Me", isSelf = true }, { name = "Dornan-Area52", classID = 9, isSelf = false }, { name = "Ironhide-Tichondrius", classID = 1, isSelf = false } })[id]
+end
+function C_CreatureInfo.GetClassInfo(id) return ({ [1] = { classFile = "WARRIOR", classID = 1 }, [9] = { classFile = "WARLOCK", classID = 9 } })[id] end
 
 function L.GetApplications() return CopyTable(demo.applications) end
 function L.GetNumApplications() return #demo.applications, #demo.applications end

@@ -7,7 +7,7 @@ local addonName, ns = ...
 -- is protected (addons cannot write it) and the client reads it on its own when
 -- a search starts.
 
-local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
+local UI, Data, Filters, Friends = ns.UI, ns.Data, ns.Filters, ns.Friends
 local SearchPane = {}
 ns.SearchPane = SearchPane
 
@@ -62,7 +62,8 @@ local function GetExtent(result)
 	if result.id ~= expandedID then
 		return ROW_HEIGHT
 	end
-	return ROW_HEIGHT + #result.members * MEMBER_HEIGHT + 38
+	local lines = #result.members + (result.otherFriends and 1 or 0)
+	return ROW_HEIGHT + lines * MEMBER_HEIGHT + 38
 end
 
 -- Text for the state of my application to a group, or nil when I can sign up.
@@ -139,10 +140,15 @@ local function CreateDetails(row)
 		line.Spec:SetWidth(SPEC_WIDTH)
 		-- A column of its own, so that names line up in every group
 		line.Name = UI.Text(line, "GameFontHighlightSmall")
-		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 8, 0)
+		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 24, 0)
 		line.Name:SetPoint("RIGHT")
+		-- In front of the names. The tooltip also shows on the name.
+		line.Friend = UI.FriendIcon(line)
+		line.Friend:SetPoint("LEFT", line.Name, "LEFT", -19, 0)
 		details.Members[index] = line
 	end
+	details.OtherFriends = UI.Text(details, "GameFontHighlightSmall", "muted")
+	details.OtherFriends:SetPoint("RIGHT", -8, 0)
 	details.SignUp = UI.ActionButton(details, SIGN_UP, 96, function() SignUp(row) end)
 	details.SignUp:SetPoint("BOTTOMLEFT", 46, 8)
 	UI.Tooltip(details.SignUp, function() return details.SignUp.problem end)
@@ -180,6 +186,10 @@ local function CreateRow(row)
 	row:SetScript("OnClick", function(self)
 		UI.PlayClick()
 		expandedID = expandedID ~= self.data.id and self.data.id or nil
+		if expandedID then
+			Friends.Read(self.data)
+			Friends.PrintNames(self.data)
+		end
 		ns.Refresh()
 	end)
 end
@@ -216,7 +226,7 @@ local function UpdateDetails(row, result)
 			line.Role:SetAtlas(GetMicroIconForRole(UI.ROLE_NAME[member.role] and member.role or "DAMAGER"))
 			line.Spec:SetText(Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or "")))
 			local parts = {}
-			local name = member.name or (member.isLeader and result.leaderName)
+			local name = Friends.GetName(result, member)
 			if name then
 				tinsert(parts, name)
 			end
@@ -227,7 +237,15 @@ local function UpdateDetails(row, result)
 				tinsert(parts, "|A:groupfinder-icon-leaver:12:12|a")
 			end
 			line.Name:SetText(table.concat(parts, "  "))
+			line.Friend:SetFriend(member.friend)
+			line.Friend:SetWidth(19 + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth()))
 		end
+	end
+
+	details.OtherFriends:SetShown(result.otherFriends ~= nil)
+	if result.otherFriends then
+		details.OtherFriends:SetPoint("TOPLEFT", 46, -#members * MEMBER_HEIGHT - 3)
+		details.OtherFriends:SetText(LFG_LIST_TOOLTIP_FRIENDS_IN_GROUP .. " " .. result.otherFriends)
 	end
 
 	local status, color = SearchPane.GetStatusText(result)
@@ -356,6 +374,11 @@ function SearchPane.Update()
 	results = read or {}
 	if #results > 0 then
 		pane.hasSearched = true
+	end
+	for _, result in ipairs(results) do
+		if result.id == expandedID then
+			Friends.Read(result)
+		end
 	end
 	local shown = Filters.Apply(results)
 

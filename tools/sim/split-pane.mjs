@@ -61,7 +61,18 @@ export default async (S, run) => {
     step(`click ${group(id)}`); step('wait 0.3');
     step(`expect ${group(id)}.Details.Members[1].Name:GetLeft() == FLFG_LEFT`);
   }
+  step('wait 0.5');
+  // Group 3: friends by kind, and one without a match
+  step(`secure FLFG_KINDS = "" for _, line in ipairs(${group(3)}.Details.Members) do if line:IsShown() and line.Friend:IsShown() then local r, g, b = line.Friend.Icon:GetVertexColor() FLFG_KINDS = FLFG_KINDS .. (not line.Friend.Light:IsShown() and "blue" or r > 0.9 and "yellow" or "green") .. (line.Friend.tooltip and " " .. line.Friend.tooltip or "") .. ";" end end`);
+  step('expect FLFG_KINDS == "blue;blue Korr;green;yellow;"');
+  step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Mossy") and true`);
   shot('2b-expanded.png');
+  step(`hover ${group(3)}.Details.Members[2].Friend`); step('wait 0.2');
+  step('expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText() == "Korr"');
+  step(`shot ${path.join(shots, '2c-friend-tooltip.png')}`);
+  step('lua SlashCmdList.FURIEDLFG("debug")');
+  step(`click ${group(3)}`); step('wait 0.2'); step(`click ${group(3)}`); step('wait 0.3');
+  step('lua SlashCmdList.FURIEDLFG("debug")');
   step(`secure FLFG_SPEC = ${group(3)}.Details.Members[1].Spec FLFG_SPEC:SetText("Marksmanship Hunter")`);
   step('expect FLFG_SPEC:GetUnboundedStringWidth() <= FLFG_SPEC:GetWidth()');
   step(`click ${group(1)}`); step('wait 0.3');
@@ -168,6 +179,8 @@ export default async (S, run) => {
   visible(NS);
   visible('LFGListFrame.ApplicationViewer.EditButton');
   step(`click ${group(1)}`); step('move 1800 700'); step('wait 0.3');
+  step(`secure FLFG_KINDS = "" ${NS}.Applicants.List.ScrollBox:ForEachFrame(function(row) for _, line in ipairs(row.Members) do if line:IsShown() then local f = line.Friend FLFG_KINDS = FLFG_KINDS .. line.Name:GetText() .. "=" .. (not f:IsShown() and "-" or not f.Light:IsShown() and "blue" or f.Icon:GetVertexColor() > 0.9 and "yellow" or "green") .. (f:IsShown() and f.tooltip or "") .. ";" end end end)`);
+  step('expect FLFG_KINDS:find("Ashveil=blueAsh;") and FLFG_KINDS:find("Lumira=blue;") and FLFG_KINDS:find("Sable=green;") and FLFG_KINDS:find("Grenn=%-;")');
   shot('3-applicants.png');
 
   // Bring the druid as DPS, then invite

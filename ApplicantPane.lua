@@ -8,7 +8,7 @@ local addonName, ns = ...
 -- Edit, Delist and Auto Accept are Blizzard's own buttons, moved here by
 -- SplitPane.lua.
 
-local UI, Data, Keys, KeyForm = ns.UI, ns.Data, ns.Keys, ns.KeyForm
+local UI, Data, Keys, KeyForm, Friends = ns.UI, ns.Data, ns.Keys, ns.KeyForm, ns.Friends
 local ApplicantPane = {}
 ns.ApplicantPane = ApplicantPane
 
@@ -77,7 +77,8 @@ local function CreateMember(row, index)
 	end
 
 	line.Name = UI.Text(line, "GameFontNormal")
-	line.Name:SetPoint("TOPLEFT", 38, -5)
+	line.Friend = UI.FriendIcon(line)
+	line.Friend:SetPoint("TOPLEFT", 37, -4)
 	line.Sub = UI.Text(line, "GameFontHighlightSmall", "muted")
 	line.Sub:SetPoint("BOTTOMLEFT", 38, 6)
 	return line
@@ -147,10 +148,11 @@ local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	local sub = member.spec .. ", " .. member.itemLevel
 	if member.isLeaver then
 		sub = "|A:groupfinder-icon-leaver:12:12|a " .. sub
-	elseif member.isFriend then
-		sub = sub .. "  " .. BATTLENET_FONT_COLOR:WrapTextInColorCode("Friend")
 	end
 	line.Sub:SetText(sub)
+	local friend = Friends.GetApplicantFriend(member)
+	line.Friend:SetFriend(friend)
+	line.Name:SetPoint("TOPLEFT", friend and 56 or 38, -5)
 
 	line.Rating:SetText(Data.ColorRating(member.rating))
 	line.Best:SetText(member.bestRun > 0 and ("+%d here"):format(member.bestRun) or "")

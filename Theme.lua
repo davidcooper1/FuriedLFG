@@ -26,6 +26,11 @@ UI.ROLE_ATLAS = {
 	HEALER = "groupfinder-icon-role-micro-heal",
 	DAMAGER = "groupfinder-icon-role-micro-dps",
 }
+-- Colours of the friend icon other than its own blue
+UI.FRIEND_TINT = {
+	guild = { 0.25, 1, 0.25 },
+	community = { 1, 0.85, 0.1 },
+}
 UI.ROLE_NAME = { TANK = TANK, HEALER = HEALER, DAMAGER = DAMAGER }
 
 function UI.Color(name)
@@ -179,6 +184,47 @@ function UI.RoleButton(parent, onClick)
 		self.Icon:SetAtlas(GetMicroIconForRole(role))
 	end
 	return button
+end
+
+-- Blizzard's friend icon, with the account's name as the tooltip of Battle.net
+-- friends. The art is blue. For other colours it is tinted and drawn twice,
+-- because the tint alone is too dark to tell the colours apart.
+function UI.FriendIcon(parent)
+	local icon = CreateFrame("Frame", nil, parent)
+	icon:SetSize(16, 15)
+	local function CreatePart(layer)
+		local part = icon:CreateTexture(nil, "ARTWORK", nil, layer)
+		part:SetAtlas("groupfinder-icon-friend")
+		part:SetSize(16, 15)
+		part:SetPoint("LEFT")
+		return part
+	end
+	icon.Icon = CreatePart(0)
+	icon.Light = CreatePart(1)
+	icon.Light:SetDesaturated(true)
+	icon.Light:SetBlendMode("ADD")
+	UI.Tooltip(icon, function(self) return self.tooltip end)
+
+	-- friend: { kind, tooltip } from Friends.lua, or nil. Clicks always go to
+	-- the frame below, and so does the mouse when there is no tooltip.
+	function icon:SetFriend(friend)
+		self:SetShown(friend ~= nil)
+		self.tooltip = friend and friend.tooltip
+		self:EnableMouse(false)
+		self:SetMouseMotionEnabled(self.tooltip ~= nil)
+		if friend then
+			local color = UI.FRIEND_TINT[friend.kind]
+			self.Icon:SetDesaturated(color ~= nil)
+			self.Light:SetShown(color ~= nil)
+			local r, g, b = 1, 1, 1
+			if color then
+				r, g, b = unpack(color)
+			end
+			self.Icon:SetVertexColor(r, g, b)
+			self.Light:SetVertexColor(r, g, b)
+		end
+	end
+	return icon
 end
 
 -- A dungeon's icon in the frame of the Mythic+ window. Shows initials when the
