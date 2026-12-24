@@ -13,6 +13,7 @@ ns.SearchPane = SearchPane
 
 local ROW_HEIGHT = 42
 local MEMBER_HEIGHT = 17
+local SPEC_WIDTH = 132 -- fits "Marksmanship Hunter"
 local MAX_CHIPS = 12
 
 local pane
@@ -133,9 +134,13 @@ local function CreateDetails(row)
 		line.Role = line:CreateTexture(nil, "ARTWORK")
 		line.Role:SetSize(13, 13)
 		line.Role:SetPoint("LEFT")
-		line.Text = UI.Text(line, "GameFontHighlightSmall")
-		line.Text:SetPoint("LEFT", 19, 0)
-		line.Text:SetPoint("RIGHT")
+		line.Spec = UI.Text(line, "GameFontHighlightSmall")
+		line.Spec:SetPoint("LEFT", 19, 0)
+		line.Spec:SetWidth(SPEC_WIDTH)
+		-- A column of its own, so that names line up in every group
+		line.Name = UI.Text(line, "GameFontHighlightSmall")
+		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 8, 0)
+		line.Name:SetPoint("RIGHT")
 		details.Members[index] = line
 	end
 	details.SignUp = UI.ActionButton(details, SIGN_UP, 96, function() SignUp(row) end)
@@ -209,18 +214,19 @@ local function UpdateDetails(row, result)
 		line:SetShown(member ~= nil)
 		if member then
 			line.Role:SetAtlas(GetMicroIconForRole(UI.ROLE_NAME[member.role] and member.role or "DAMAGER"))
-			local text = Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or ""))
+			line.Spec:SetText(Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or "")))
+			local parts = {}
 			local name = member.name or (member.isLeader and result.leaderName)
 			if name then
-				text = text .. "  " .. name
+				tinsert(parts, name)
 			end
 			if member.isLeader then
-				text = text .. "  |cffa6a6a6Leader|r"
+				tinsert(parts, "|cffa6a6a6Leader|r")
 			end
 			if member.isLeaver then
-				text = text .. "  |A:groupfinder-icon-leaver:12:12|a"
+				tinsert(parts, "|A:groupfinder-icon-leaver:12:12|a")
 			end
-			line.Text:SetText(text)
+			line.Name:SetText(table.concat(parts, "  "))
 		end
 	end
 

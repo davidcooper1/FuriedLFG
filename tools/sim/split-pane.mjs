@@ -55,6 +55,16 @@ export default async (S, run) => {
   step(`click ${group(1)}`);
   step('wait 0.3');
   shot('2-expanded.png');
+  // Names start at the same place in every group, and the longest spec fits before them
+  step(`secure FLFG_LEFT = ${group(1)}.Details.Members[1].Name:GetLeft()`);
+  for (const id of [2, 3]) {
+    step(`click ${group(id)}`); step('wait 0.3');
+    step(`expect ${group(id)}.Details.Members[1].Name:GetLeft() == FLFG_LEFT`);
+  }
+  shot('2b-expanded.png');
+  step(`secure FLFG_SPEC = ${group(3)}.Details.Members[1].Spec FLFG_SPEC:SetText("Marksmanship Hunter")`);
+  step('expect FLFG_SPEC:GetUnboundedStringWidth() <= FLFG_SPEC:GetWidth()');
+  step(`click ${group(1)}`); step('wait 0.3');
   step(`click ${group(1)}.Details.SignUp`);
   step('wait 0.2');
   visible('LFGListApplicationDialog');
