@@ -325,11 +325,8 @@ end
 local function UpdateKeyPage()
 	local rows = {}
 	local keys, without = Keys.GetGroupKeys()
-	if #keys > 0 then
-		tinsert(rows, { kind = "header", text = "Group keys" })
-		for _, key in ipairs(keys) do
-			tinsert(rows, { kind = "key", key = key })
-		end
+	for _, key in ipairs(keys) do
+		tinsert(rows, { kind = "key", key = key })
 	end
 	if #without > 0 then
 		tinsert(rows, { kind = "header", text = "No key known for " .. table.concat(without, ", ") })
