@@ -119,7 +119,8 @@ function KeyForm.Select(key)
 	-- Blizzard's fields look these up two levels above them.
 	form.selectedActivity = Keys.GetActivity(key)
 	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
-	form.Level:SetText(key.level and "+" .. key.level or "")
+	form.Art:SetDungeon(key.dungeon)
+	form.Art:SetShown(key.dungeon ~= nil)
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
 	UpdateTitle(key)
@@ -179,9 +180,6 @@ function KeyForm.Create(parent)
 
 	form.Back = UI.ActionButton(form, BACK, 70, KeyForm.Close)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
-	form.Title = UI.Text(form, "GameFontNormal", "gold")
-	form.Title:SetPoint("LEFT", form.Back, "RIGHT", 10, 0)
-	form.Title:SetText("List a key")
 
 	CreateLabel("Dungeon", -41)
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
@@ -198,8 +196,8 @@ function KeyForm.Create(parent)
 				dungeon)
 		end
 	end)
-	form.Level = UI.Text(form, "GameFontNormal", "white")
-	form.Level:SetPoint("LEFT", form.Dungeon, "RIGHT", 8, 0)
+	form.Art = UI.DungeonIcon(form, 34)
+	form.Art:SetPoint("LEFT", form.Dungeon, "RIGHT", 8, 0)
 
 	CreateLabel(LFG_LIST_TITLE, -69)
 	form.NameAnchor = CreateFrame("Frame", nil, form)

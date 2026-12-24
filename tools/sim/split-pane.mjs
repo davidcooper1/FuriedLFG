@@ -84,6 +84,7 @@ export default async (S, run) => {
 
   // Opens on my own key, with the title from the game
   step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
+  step(`expect ${NS}.ApplicantTab:GetText() == "List a key"`);
   visible(`${form}.List`); visible(name); visible(description);
   step(`expect ${form}.key.isOwn and ${name}:GetText() == "+13" and ${form}.selectedActivity == 1002`);
   for (const level of [14, 13, 12]) visible(key(level));
@@ -96,7 +97,7 @@ export default async (S, run) => {
 
   // Another key: my title goes away, the suggestion is in the field's history
   step(`click ${key(14)}`); step('wait 0.3');
-  step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007 and ${form}.Level:GetText() == "+14"`);
+  step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007 and ${form}.Art.Texture:GetTexture() ~= nil`);
   step(`expect ${form}.title == "+14 Temple of Sethraliss" and ${name}.Instructions:GetText():find("Up")`);
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
@@ -115,14 +116,14 @@ export default async (S, run) => {
   // Any dungeon from the menu
   step(`click ${form}.Dungeon`); step('wait 0.2');
   step('click FLFG_MENU("Ruby Life Pools")'); step('wait 0.3');
-  step(`expect ${form}.selectedActivity == 1008 and ${form}.Level:GetText() == nil or ${form}.Level:GetText() == ""`);
+  step(`expect ${form}.selectedActivity == 1008`);
   step(`click ${key(14)}`); step('wait 0.3');
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1007 and FLFG_DEMO.created.generalPlaystyle == 2');
 
   // Back, and the fields are Blizzard's again
   step(`click ${form}.Back`); step('wait 0.3');
-  step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown()`);
+  step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown() and ${NS}.ApplicantTab:GetText() == "Find a key"`);
   step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and LFGListFrame.EntryCreation.Description:GetParent() == LFGListFrame.EntryCreation`);
 
   // Blizzard's own form still works from its own button

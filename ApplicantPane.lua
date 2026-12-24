@@ -392,7 +392,7 @@ function ApplicantPane.Update()
 	pane.List:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -6)
 	pane.List:SetPoint("BOTTOMRIGHT", -4, showFooter and 28 or 8)
 
-	pane.tabLabel = isListed and "Applicants" or "Find a key"
+	pane.tabLabel = isListed and "Applicants" or KeyForm.IsOpen() and "List a key" or "Find a key"
 	pane.tabCount = count or 0
 end
 
