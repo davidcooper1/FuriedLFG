@@ -2,7 +2,7 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.3.0)
+## Current state (v0.3.1)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
@@ -23,7 +23,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `FuriedLFG.toc`: addon metadata and load order.
 - `Core.lua`: saved variables, chat helpers and slash commands.
 - `ListedSearch.lua`: shows the Browse Groups / Back to Group buttons to non-leaders in a listed group.
-- `Theme.lua`: colours and small widget builders for the split pane.
+- `Theme.lua`: widget builders for the split pane, made from Blizzard's own templates, atlases and font colours.
 - `Data.lua`: reads results, applications, applicants and season dungeons from the game.
 - `Filters.lua`: filter state, local filtering and sorting.
 - `SearchPane.lua`, `ApplicantPane.lua`, `FilterPane.lua`: the left pane and the two tabs on the right.

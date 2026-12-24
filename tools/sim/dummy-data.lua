@@ -5,9 +5,15 @@
 FLFG_DEMO = { listed = false, applicants = {}, applications = {}, searched = false, roleCalls = {}, invites = {} }
 local demo = FLFG_DEMO
 
-local DUNGEONS = {
-	{ "Den of Nalorakk", 12 }, { "Murder Row", 13 }, { "The Blinding Vale", 11 }, { "Altar of Fangs", 12 },
-	{ "Voidscar Arena", 11 }, { "King's Rest", 13 }, { "Temple of Sethraliss", 12 }, { "Ruby Life Pools", 11 },
+local DUNGEONS = { -- name, best level, icon
+	{ "Den of Nalorakk", 12, "INV_Achievement_Dungeon_ProveYourWorth" },
+	{ "Murder Row", 13, "INV_Achievement_Dungeon_MurderRow" },
+	{ "The Blinding Vale", 11, "INV_Achievement_Dungeon_Lightbloom" },
+	{ "Altar of Fangs", 12, "INV_Achievement_Dungeon_AltarofFangs" },
+	{ "Voidscar Arena", 11, "INV_Achievement_Dungeon_VoidscarArena" },
+	{ "King's Rest", 13, "Achievement_Dungeon_KingsRest" },
+	{ "Temple of Sethraliss", 12, "Achievement_Dungeon_TempleOfSethraliss" },
+	{ "Ruby Life Pools", 11, "Achievement_Dungeon_LifePools" },
 }
 -- groupID 101..108, Mythic+ activity 1001..1008, challenge map 501..508
 local function Activity(id)
@@ -233,8 +239,7 @@ function C_ChallengeMode.GetMapTable()
 end
 function C_ChallengeMode.GetMapUIInfo(id)
 	local dungeon = DUNGEONS[id - 500]
-	-- Texture 0: the simulator has no dungeon art, so the pane shows initials.
-	return dungeon and dungeon[1], id, 1800, 0, 0, 2000 + id - 500
+	return dungeon and dungeon[1], id, 1800, dungeon and "Interface\\Icons\\" .. dungeon[3] or 0, 0, 2000 + id - 500
 end
 function C_ChallengeMode.GetDungeonScoreRarityColor(score)
 	local r, g, b = C_Item.GetItemQualityColor(score >= 2700 and 5 or score >= 2300 and 4 or score >= 1800 and 3 or 2)

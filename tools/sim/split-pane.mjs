@@ -12,7 +12,8 @@ export default async (S, run) => {
   const secure = code => { const r = S.exec(code, '=dummy-data'); if (!r.ok) throw new Error(r.error); };
   S.fn('FLFG_FIRE', a => { const event = a.str(1), args = [2, 3, 4, 5].map(i => a.js ? a.js(i) : undefined); S.later(() => S.fire(event, ...args)); });
   secure(fs.readFileSync(path.join(here, 'dummy-data.lua'), 'utf8'));
-  const shot = name => step(`shot ${path.join(shots, name)}`);
+  // Park the mouse first, so that no tooltip covers the pane
+  const shot = name => { step('move 5 5'); step('wait 0.1'); step(`shot ${path.join(shots, name)}`); };
 
   const visible = name => step(`expect ${name}:IsVisible()`);
   const helper = `
@@ -26,7 +27,7 @@ export default async (S, run) => {
     UnitGroupRolesAssigned = function(unit) return unit == "player" and "TANK" or "DAMAGER" end
     GetCVarBitfield = function() return true end`;
   secure(helper);
-  secure(`for _, name in ipairs({ "PlayerFrame", "ChatFrame1", "MainActionBar", "MinimapCluster", "PartyFrame", "GeneralDockManager", "MainStatusTrackingBarContainer", "MicroMenuContainer", "BagsBar" }) do
+  secure(`for _, name in ipairs({ "PlayerFrame", "ChatFrame1", "MainActionBar", "MinimapCluster", "PartyFrame", "GeneralDockManager", "MainStatusTrackingBarContainer", "MicroMenuContainer", "BagsBar", "CompactRaidFrameManager" }) do
     if _G[name] then _G[name]:SetAlpha(0) end end`);
   const NS = 'FuriedLFGSplitPane';
   const applicant = id => `FLFG_ROW(FuriedLFGSplitPane.Applicants, function(d) return d.applicant and d.applicant.id == ${id} end)`;
@@ -42,6 +43,10 @@ export default async (S, run) => {
   step('click LFGListFrame.CategorySelection.FindGroupButton');
   step('wait 1');
   visible(NS);
+  // The simulator draws tiled textures unflipped, which breaks the middle of Blizzard's top tabs
+  secure(`for _, tab in ipairs({ ${NS}.ApplicantTab, ${NS}.FilterTab }) do
+    for _, key in ipairs({ "Middle", "MiddleActive", "MiddleHighlight" }) do tab[key]:SetHorizTile(false) end end`);
+  for (const name of ['_uiframe-tab-center', '_uiframe-activetab-center']) { const atlas = S.atlas(name); if (atlas) atlas.th = 0; }
   shot('1-not-listed.png');
 
   // Sign up from an expanded row

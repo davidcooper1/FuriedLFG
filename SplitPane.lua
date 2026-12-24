@@ -17,7 +17,7 @@ local LEFT_WIDTH, RIGHT_WIDTH, GAP = 420, 354, 6
 local PANE_LEFT = 226 -- right edge of the Group Finder's own menu
 local WINDOW_WIDTH = PANE_LEFT + LEFT_WIDTH + GAP + RIGHT_WIDTH + 8
 local EDGE = 5
-local TAB_HEIGHT = 24
+local TAB_HEIGHT = 27
 local LEVEL = 100 -- above every child of Blizzard's panels
 local REFRESH_DELAY = 0.1
 
@@ -146,11 +146,13 @@ end
 local function UpdateTabs()
 	local onFilters = FilterPane.frame:IsShown()
 	local label, count = ApplicantPane.GetTab()
-	split.ApplicantTab:SetLabel(count > 0 and ("%s (%d)"):format(label, count) or label)
-	split.ApplicantTab:SetSelected(not onFilters)
+	split.ApplicantTab:SetText(count > 0 and ("%s (%d)"):format(label, count) or label)
 	local filters = #Filters.GetActive()
-	split.FilterTab:SetLabel(filters > 0 and ("Filters (%d)"):format(filters) or "Filters")
-	split.FilterTab:SetSelected(onFilters)
+	split.FilterTab:SetText(filters > 0 and ("Filters (%d)"):format(filters) or "Filters")
+	PanelTemplates_SetTab(split, onFilters and 2 or 1)
+	for _, tab in ipairs({ split.ApplicantTab, split.FilterTab }) do
+		PanelTemplates_TabResize(tab, 10, nil, 110)
+	end
 end
 
 local function Update()
@@ -237,25 +239,33 @@ local function CreateSplit()
 	split:SetFrameLevel(LFGListFrame:GetFrameLevel() + LEVEL)
 	local bg = split:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
-	bg:SetColorTexture(UI.Color("window"))
+	bg:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
+	bg:SetHorizTile(true)
+	bg:SetVertTile(true)
 
 	local left = SearchPane.Create(split)
 	left:SetPoint("TOPLEFT", EDGE, -2)
 	left:SetPoint("BOTTOMLEFT", EDGE, 2)
 	left:SetWidth(LEFT_WIDTH)
 
-	local right = CreateFrame("Frame", nil, split)
+	local right = UI.Inset(split)
 	right:SetPoint("TOPLEFT", left, "TOPRIGHT", GAP, -TAB_HEIGHT)
 	right:SetPoint("BOTTOMRIGHT", -2, 2)
-	UI.Skin(right, "dark", "border")
 
-	split.ApplicantTab = UI.FlatButton(split, "", function() ShowTab(false) end)
-	split.FilterTab = UI.FlatButton(split, "", function() ShowTab(true) end)
-	split.ApplicantTab:SetPoint("BOTTOMLEFT", right, "TOPLEFT", 0, 0)
-	split.FilterTab:SetPoint("LEFT", split.ApplicantTab, "RIGHT", 4, 0)
-	for _, tab in ipairs({ split.ApplicantTab, split.FilterTab }) do
-		tab:SetSize((RIGHT_WIDTH - 4) / 2, TAB_HEIGHT - 1)
+	local function CreateTab(id, filters)
+		local tab = CreateFrame("Button", nil, split, "PanelTopTabButtonTemplate")
+		tab:SetID(id)
+		tab:SetScript("OnClick", function()
+			PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+			ShowTab(filters)
+		end)
+		return tab
 	end
+	split.ApplicantTab = CreateTab(1, false)
+	split.FilterTab = CreateTab(2, true)
+	split.ApplicantTab:SetPoint("BOTTOMLEFT", right, "TOPLEFT", 8, -2)
+	split.FilterTab:SetPoint("LEFT", split.ApplicantTab, "RIGHT", 4, 0)
+	PanelTemplates_SetNumTabs(split, 2)
 
 	ApplicantPane.Create(right):SetAllPoints()
 	FilterPane.Create(right):SetAllPoints()

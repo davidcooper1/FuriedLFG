@@ -1,29 +1,26 @@
 local addonName, ns = ...
 
--- Colours and small widget builders shared by the split pane. Everything is
--- drawn from flat colours, Blizzard font objects and Blizzard atlases, so the
--- addon ships no art of its own.
+-- Shared widget builders for the split pane. The look is Blizzard's: their
+-- templates, atlases and font objects, mostly the ones the Group Finder itself
+-- uses. The addon ships no art of its own.
 
 local UI = {}
 ns.UI = UI
 
+local function FromBlizzard(color)
+	return { color.r, color.g, color.b }
+end
+
 UI.COLORS = {
-	window = { 0.125, 0.114, 0.098 },
-	dark = { 0.078, 0.071, 0.063 },
-	darker = { 0.059, 0.051, 0.043 },
-	row = { 0.165, 0.149, 0.125 },
-	rowHover = { 0.216, 0.192, 0.157 },
-	border = { 0.490, 0.416, 0.282 },
-	borderDim = { 0.290, 0.251, 0.184 },
-	gold = { 1.000, 0.835, 0.361 },
-	selected = { 0.847, 0.663, 0.165 },
-	muted = { 0.725, 0.682, 0.600 },
-	white = { 0.95, 0.93, 0.89 },
-	warning = { 1.000, 0.480, 0.400 },
-	friend = { 0.510, 0.773, 1.000 },
-	good = { 0.480, 0.850, 0.440 },
+	gold = FromBlizzard(NORMAL_FONT_COLOR),
+	white = FromBlizzard(HIGHLIGHT_FONT_COLOR),
+	muted = { 0.65, 0.65, 0.65 },
+	warning = FromBlizzard(RED_FONT_COLOR),
+	good = FromBlizzard(GREEN_FONT_COLOR),
+	friend = FromBlizzard(BATTLENET_FONT_COLOR),
 }
 
+-- Plain white role symbols, for on top of a class coloured circle.
 UI.ROLE_ATLAS = {
 	TANK = "groupfinder-icon-role-micro-tank",
 	HEALER = "groupfinder-icon-role-micro-heal",
@@ -31,51 +28,35 @@ UI.ROLE_ATLAS = {
 }
 UI.ROLE_NAME = { TANK = TANK, HEALER = HEALER, DAMAGER = DAMAGER }
 
-local EDGES = { "Top", "Bottom", "Left", "Right" }
-
 function UI.Color(name)
 	local color = UI.COLORS[name]
 	return color[1], color[2], color[3]
 end
 
--- A flat fill with a one pixel border on any frame.
-function UI.Skin(frame, fill, border)
-	local bg = frame:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	frame.SkinFill = bg
-
-	local edges = {}
-	for _, side in ipairs(EDGES) do
-		local edge = frame:CreateTexture(nil, "BORDER")
-		edges[side] = edge
-		if side == "Top" or side == "Bottom" then
-			edge:SetPoint(side == "Top" and "TOPLEFT" or "BOTTOMLEFT")
-			edge:SetPoint(side == "Top" and "TOPRIGHT" or "BOTTOMRIGHT")
-			edge:SetHeight(1)
-		else
-			edge:SetPoint(side == "Left" and "TOPLEFT" or "TOPRIGHT")
-			edge:SetPoint(side == "Left" and "BOTTOMLEFT" or "BOTTOMRIGHT")
-			edge:SetWidth(1)
-		end
-	end
-	frame.SkinEdges = edges
-	UI.SetFill(frame, fill or "dark")
-	UI.SetBorder(frame, border or "borderDim")
+-- The dark marble box that Blizzard puts lists in.
+function UI.Inset(parent)
+	local inset = CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
+	inset:SetFrameLevel(parent:GetFrameLevel() + 1)
+	return inset
 end
 
-function UI.SetFill(frame, name, alpha)
-	local r, g, b = UI.Color(name)
-	frame.SkinFill:SetColorTexture(r, g, b, alpha or 1)
-end
-
-function UI.SetBorder(frame, name)
-	local r, g, b = UI.Color(name)
-	UI.SetBorderColor(frame, r, g, b)
-end
-
-function UI.SetBorderColor(frame, r, g, b)
-	for _, edge in pairs(frame.SkinEdges) do
-		edge:SetColorTexture(r, g, b, 1)
+-- Background of a list row, as in Blizzard's search results: a faint fill, a
+-- blue bar under the mouse and a yellow one when selected.
+function UI.RowSkin(row, interactive)
+	row.Fill = row:CreateTexture(nil, "BACKGROUND")
+	row.Fill:SetAllPoints()
+	row.Fill:SetColorTexture(1, 1, 1, 0.06)
+	row.Selected = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+	row.Selected:SetAllPoints()
+	row.Selected:SetAtlas("groupfinder-highlightbar-yellow")
+	row.Selected:SetBlendMode("ADD")
+	row.Selected:SetAlpha(0.25) -- expanded rows carry text over the whole bar
+	row.Selected:Hide()
+	if interactive then
+		row.Hover = row:CreateTexture(nil, "HIGHLIGHT")
+		row.Hover:SetAllPoints()
+		row.Hover:SetAtlas("groupfinder-highlightbar-blue")
+		row.Hover:SetBlendMode("ADD")
 	end
 end
 
@@ -123,55 +104,10 @@ function UI.ActionButton(parent, text, width, onClick)
 	return button
 end
 
--- A flat toggle: chips, sort choices, playstyles, difficulties.
-function UI.FlatButton(parent, text, onClick)
-	local button = CreateFrame("Button", nil, parent)
-	button:SetHeight(20)
-	UI.Skin(button, "row", "borderDim")
-	button.Label = UI.Text(button, "GameFontHighlightSmall", "muted", "CENTER")
-	button.Label:SetPoint("LEFT", 4, 0)
-	button.Label:SetPoint("RIGHT", -4, 0)
-
-	function button:SetLabel(label)
-		self.Label:SetText(label)
-	end
-	function button:FitWidth(padding)
-		self:SetWidth(math.ceil(self.Label:GetUnboundedStringWidth()) + (padding or 16))
-	end
-	function button:SetSelected(selected)
-		self.selected = selected
-		UI.SetBorder(self, selected and "selected" or "borderDim")
-		self.Label:SetTextColor(UI.Color(selected and "gold" or "muted"))
-	end
-
-	button:SetScript("OnEnter", function(self) UI.SetFill(self, "rowHover") end)
-	button:SetScript("OnLeave", function(self) UI.SetFill(self, "row") end)
-	button:SetScript("OnClick", function(self)
-		UI.PlayClick()
-		onClick(self)
-	end)
-	button:SetLabel(text or "")
-	return button
-end
-
-function UI.CheckRow(parent, text, onClick)
-	local button = CreateFrame("Button", nil, parent)
-	button:SetHeight(20)
-	button.Box = CreateFrame("Frame", nil, button)
-	button.Box:SetSize(14, 14)
-	button.Box:SetPoint("LEFT")
-	UI.Skin(button.Box, "darker", "border")
-	button.Mark = button.Box:CreateTexture(nil, "ARTWORK")
-	button.Mark:SetPoint("CENTER")
-	button.Mark:SetSize(8, 8)
-	button.Mark:SetColorTexture(UI.Color("selected"))
-	button.Label = UI.Text(button, "GameFontHighlightSmall", "white")
-	button.Label:SetPoint("LEFT", button.Box, "RIGHT", 7, 0)
-	button.Label:SetPoint("RIGHT")
-	button.Label:SetText(text)
-	function button:SetChecked(checked)
-		self.Mark:SetShown(checked and true or false)
-	end
+-- Blizzard's grey button, for toggles and small actions.
+function UI.GreyButton(parent, width, height, onClick)
+	local button = CreateFrame("Button", nil, parent, "UIMenuButtonStretchTemplate")
+	button:SetSize(width, height)
 	button:SetScript("OnClick", function(self)
 		UI.PlayClick()
 		onClick(self)
@@ -179,32 +115,96 @@ function UI.CheckRow(parent, text, onClick)
 	return button
 end
 
--- A square role slot. Solid in the member's class colour when filled,
--- outlined with a dim role icon when open.
-function UI.RoleSlot(parent, size, clickable)
-	local slot = CreateFrame(clickable and "Button" or "Frame", nil, parent)
+-- The red x that Blizzard uses to decline an applicant or cancel a sign-up.
+function UI.CancelButton(parent, onClick)
+	local button = UI.GreyButton(parent, 24, 22, onClick)
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetAtlas("groupfinder-icon-redx", true)
+	button.Icon:SetPoint("CENTER")
+	return button
+end
+
+function UI.CheckButton(parent, text, onClick)
+	local button = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	button:SetSize(22, 22)
+	button.Text:SetFontObject("GameFontHighlightSmall")
+	button.Text:SetText(text)
+	button.Text:ClearAllPoints()
+	button.Text:SetPoint("LEFT", button, "RIGHT", 1, 0)
+	button:SetHitRectInsets(0, -math.ceil(button.Text:GetStringWidth()) - 4, 0, 0)
+	button:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		onClick(self)
+	end)
+	return button
+end
+
+-- One spot in a party. Filled: Blizzard's class coloured circle with the role
+-- on it. Open: the role icon, grey and dim.
+function UI.RoleSlot(parent, size)
+	local slot = CreateFrame("Frame", nil, parent)
 	slot:SetSize(size, size)
-	UI.Skin(slot, "darker", "borderDim")
-	slot.Icon = slot:CreateTexture(nil, "ARTWORK")
-	slot.Icon:SetPoint("TOPLEFT", 2, -2)
-	slot.Icon:SetPoint("BOTTOMRIGHT", -2, 2)
+	slot.Circle = slot:CreateTexture(nil, "ARTWORK")
+	slot.Circle:SetAllPoints()
+	slot.Icon = slot:CreateTexture(nil, "ARTWORK", nil, 1)
+	slot.Icon:SetPoint("CENTER")
 
 	function slot:SetRole(role, classFilename)
 		self.role = role
-		self.Icon:SetAtlas(UI.ROLE_ATLAS[role])
-		local color = classFilename and RAID_CLASS_COLORS[classFilename]
-		if color then
-			-- Darkened so that the light role icon shows on priest white too.
-			self.SkinFill:SetColorTexture(color.r * 0.7, color.g * 0.7, color.b * 0.7, 1)
-			UI.SetBorderColor(self, color.r, color.g, color.b)
-			self.Icon:SetAlpha(1)
+		if classFilename then
+			self.Circle:SetAtlas("groupfinder-icon-class-color-" .. string.lower(classFilename))
+			self.Circle:SetDesaturated(false)
+			self.Circle:SetAlpha(1)
+			self.Icon:SetAtlas(UI.ROLE_ATLAS[role])
+			self.Icon:SetSize(size * 0.72, size * 0.72)
+			self.Icon:Show()
 		else
-			UI.SetFill(self, "darker")
-			UI.SetBorder(self, clickable and "border" or "borderDim")
-			self.Icon:SetAlpha(clickable and 0.8 or 0.35)
+			self.Circle:SetAtlas(GetMicroIconForRole(role))
+			self.Circle:SetDesaturated(true)
+			self.Circle:SetAlpha(0.4)
+			self.Icon:Hide()
 		end
 	end
 	return slot
+end
+
+-- Another role an applicant offered: a grey button with only the role icon.
+function UI.RoleButton(parent, onClick)
+	local button = UI.GreyButton(parent, 24, 22, onClick)
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetSize(16, 16)
+	button.Icon:SetPoint("CENTER")
+	function button:SetRole(role)
+		self.role = role
+		self.Icon:SetAtlas(GetMicroIconForRole(role))
+	end
+	return button
+end
+
+-- A dungeon's icon in the frame of the Mythic+ window. Shows initials when the
+-- game has no icon for it.
+function UI.DungeonIcon(parent, size)
+	local icon = CreateFrame("Frame", nil, parent)
+	icon:SetSize(size, size)
+	icon.Texture = icon:CreateTexture(nil, "BACKGROUND")
+	icon.Texture:SetPoint("TOPLEFT", 1, -1)
+	icon.Texture:SetPoint("BOTTOMRIGHT", -1, 1)
+	icon.Frame = icon:CreateTexture(nil, "BORDER")
+	icon.Frame:SetAllPoints()
+	icon.Frame:SetAtlas("ChallengeMode-DungeonIconFrame")
+	icon.Short = icon:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	icon.Short:SetPoint("CENTER")
+	function icon:SetDungeon(dungeon)
+		local texture = dungeon and dungeon.texture
+		if texture and texture ~= 0 then
+			self.Texture:SetTexture(texture)
+			self.Short:SetText("")
+		else
+			self.Texture:SetColorTexture(0, 0, 0, 0.6)
+			self.Short:SetText(dungeon and dungeon.short or "")
+		end
+	end
+	return icon
 end
 
 -- A virtualised list with rows of varying height.

@@ -148,12 +148,9 @@ local function CreateDetails(row)
 end
 
 local function CreateRow(row)
-	UI.Skin(row, "row", "borderDim")
-	row.Art = row:CreateTexture(nil, "ARTWORK")
-	row.Art:SetSize(32, 32)
-	row.Art:SetPoint("TOPLEFT", 6, -5)
-	row.Short = UI.Text(row, "GameFontNormalSmall", "gold", "CENTER")
-	row.Short:SetPoint("CENTER", row.Art)
+	UI.RowSkin(row, true)
+	row.Art = UI.DungeonIcon(row, 34)
+	row.Art:SetPoint("TOPLEFT", 5, -4)
 
 	row.Age = UI.Text(row, "GameFontHighlightSmall", "muted", "RIGHT")
 	row.Age:SetPoint("TOPRIGHT", -8, -7)
@@ -176,12 +173,6 @@ local function CreateRow(row)
 	row.Sub:SetPoint("TOPLEFT", 46, -23)
 	row.Sub:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
 
-	row:SetScript("OnEnter", function(self)
-		UI.SetFill(self, "rowHover")
-	end)
-	row:SetScript("OnLeave", function(self)
-		UI.SetFill(self, "row")
-	end)
 	row:SetScript("OnClick", function(self)
 		UI.PlayClick()
 		expandedID = expandedID ~= self.data.id and self.data.id or nil
@@ -218,17 +209,17 @@ local function UpdateDetails(row, result)
 		local member = members[index]
 		line:SetShown(member ~= nil)
 		if member then
-			line.Role:SetAtlas(UI.ROLE_ATLAS[member.role] or UI.ROLE_ATLAS.DAMAGER)
+			line.Role:SetAtlas(GetMicroIconForRole(UI.ROLE_NAME[member.role] and member.role or "DAMAGER"))
 			local text = Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or ""))
 			local name = member.name or (member.isLeader and result.leaderName)
 			if name then
 				text = text .. "  " .. name
 			end
 			if member.isLeader then
-				text = text .. "  |cffb9ae99Leader|r"
+				text = text .. "  |cffa6a6a6Leader|r"
 			end
 			if member.isLeaver then
-				text = text .. "  |cffff7a66Leaves keys|r"
+				text = text .. "  |A:groupfinder-icon-leaver:12:12|a"
 			end
 			line.Text:SetText(text)
 		end
@@ -260,17 +251,6 @@ local function UpdateDetails(row, result)
 	end
 end
 
-function SearchPane.SetArt(texture, short, groupID)
-	local dungeon = Data.GetDungeon(groupID)
-	if dungeon and dungeon.texture and dungeon.texture ~= 0 then
-		texture:SetTexture(dungeon.texture)
-		short:SetText("")
-	else
-		texture:SetColorTexture(UI.Color("darker"))
-		short:SetText(dungeon and dungeon.short or "")
-	end
-end
-
 local function GetPlaystyleLabel(playstyle)
 	local option = playstyle and Filters.PLAYSTYLES[playstyle]
 	return option and option.label
@@ -287,8 +267,8 @@ end
 
 local function UpdateRow(row, result)
 	local expanded = result.id == expandedID
-	UI.SetBorder(row, expanded and "selected" or "borderDim")
-	SearchPane.SetArt(row.Art, row.Short, result.groupID)
+	row.Selected:SetShown(expanded)
+	row.Art:SetDungeon(Data.GetDungeon(result.groupID))
 	row.Title:SetText(result.title)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
@@ -318,17 +298,17 @@ local function UpdateChips()
 		chip:SetShown(filter ~= nil)
 		if filter then
 			chip.clear = filter.clear
-			chip:SetLabel(filter.label .. "  |cffb9ae99x|r")
-			chip:FitWidth(14)
+			chip.Label:SetText(filter.label)
+			chip:SetWidth(math.ceil(chip.Label:GetUnboundedStringWidth()) + 32)
 			if x > 0 and x + chip:GetWidth() > width then
-				x, y = 0, y + 23
+				x, y = 0, y + 24
 			end
 			chip:ClearAllPoints()
 			chip:SetPoint("TOPLEFT", x, -y)
 			x = x + chip:GetWidth() + 4
 		end
 	end
-	pane.Chips:SetHeight(#active > 0 and y + 24 or 1)
+	pane.Chips:SetHeight(#active > 0 and y + 26 or 1)
 end
 
 local function UpdateSummary(shown, total)
@@ -341,10 +321,6 @@ local function UpdateSummary(shown, total)
 		text = shown .. " of " .. total .. " groups"
 	end
 	pane.Count:SetText(text)
-	local sort = Filters.GetSort()
-	for _, button in ipairs(pane.Sorts) do
-		button:SetSelected(button.key == sort)
-	end
 end
 
 local function UpdateMessage(shown)
@@ -385,7 +361,7 @@ function SearchPane.Update()
 
 	local pending = Filters.pendingSearch
 	pane.Hint:SetShown(pending ~= nil)
-	pane.Hint.Text:SetText(pending and ("Type |cffffd55c%s|r above and press Enter."):format(pending) or "")
+	pane.Hint.Text:SetText(pending and ("Type |cffffd100%s|r above and press Enter."):format(pending) or "")
 	pane.Search:SetText(Filters.stale and "Search again" or REFRESH)
 end
 
@@ -398,9 +374,8 @@ function SearchPane.OnSearchStarted()
 end
 
 function SearchPane.Create(parent)
-	pane = CreateFrame("Frame", nil, parent)
+	pane = UI.Inset(parent)
 	SearchPane.frame = pane
-	UI.Skin(pane, "dark", "border")
 
 	-- Blizzard's search box is anchored to this strip by SplitPane.lua.
 	pane.BoxAnchor = CreateFrame("Frame", nil, pane)
@@ -415,32 +390,31 @@ function SearchPane.Create(parent)
 	pane.Chips:SetPoint("TOPRIGHT", -8, -36)
 	pane.Chips.Buttons = {}
 	for index = 1, MAX_CHIPS do
-		local chip = UI.FlatButton(pane.Chips, "", function(self) self.clear() end)
+		local chip = UI.GreyButton(pane.Chips, 60, 22, function(self) self.clear() end)
+		chip.Label = UI.Text(chip, "GameFontHighlightSmall")
+		chip.Label:SetPoint("LEFT", 9, 0)
+		chip.Icon = chip:CreateTexture(nil, "ARTWORK")
+		chip.Icon:SetAtlas("groupfinder-icon-redx")
+		chip.Icon:SetSize(9, 9)
+		chip.Icon:SetPoint("RIGHT", -8, 0)
 		UI.Tooltip(chip, "Remove this filter")
 		pane.Chips.Buttons[index] = chip
 	end
 
 	pane.Bar = CreateFrame("Frame", nil, pane)
-	pane.Bar:SetHeight(20)
+	pane.Bar:SetHeight(26)
 	pane.Bar:SetPoint("TOPLEFT", pane.Chips, "BOTTOMLEFT", 0, -2)
 	pane.Bar:SetPoint("TOPRIGHT", pane.Chips, "BOTTOMRIGHT", 0, -2)
 	pane.Count = UI.Text(pane.Bar, "GameFontHighlightSmall", "muted")
 	pane.Count:SetPoint("LEFT", 2, 0)
-	pane.Sorts = {}
-	local previous
-	for index = #Filters.SORTS, 1, -1 do
-		local sort = Filters.SORTS[index]
-		local button = UI.FlatButton(pane.Bar, sort.label, function(self) Filters.SetSort(self.key) end)
-		button.key = sort.key
-		button:FitWidth(16)
-		if previous then
-			button:SetPoint("RIGHT", previous, "LEFT", -4, 0)
-		else
-			button:SetPoint("RIGHT")
+	pane.Sort = CreateFrame("DropdownButton", nil, pane.Bar, "WowStyle1DropdownTemplate")
+	pane.Sort:SetWidth(110)
+	pane.Sort:SetPoint("RIGHT", -2, 0)
+	pane.Sort:SetupMenu(function(_, root)
+		for _, sort in ipairs(Filters.SORTS) do
+			root:CreateRadio(sort.label, function(key) return Filters.GetSort() == key end, Filters.SetSort, sort.key)
 		end
-		previous = button
-		tinsert(pane.Sorts, button)
-	end
+	end)
 
 	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted")
 	pane.Footer:SetPoint("BOTTOMLEFT", 10, 8)
@@ -465,7 +439,13 @@ function SearchPane.Create(parent)
 	pane.Hint:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, -33)
 	pane.Hint:SetFrameLevel(pane:GetFrameLevel() + 20)
 	pane.Hint:EnableMouse(true)
-	UI.Skin(pane.Hint, "window", "selected")
+	pane.Hint.Fill = pane.Hint:CreateTexture(nil, "BACKGROUND")
+	pane.Hint.Fill:SetAllPoints()
+	pane.Hint.Fill:SetColorTexture(0.05, 0.05, 0.05, 1)
+	pane.Hint.Bar = pane.Hint:CreateTexture(nil, "BORDER")
+	pane.Hint.Bar:SetAllPoints()
+	pane.Hint.Bar:SetAtlas("groupfinder-highlightbar-yellow")
+	pane.Hint.Bar:SetBlendMode("ADD")
 	pane.Hint.Text = UI.Text(pane.Hint, "GameFontHighlightSmall", "white")
 	pane.Hint.Text:SetPoint("LEFT", 8, 0)
 	return pane

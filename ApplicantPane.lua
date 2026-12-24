@@ -52,7 +52,7 @@ local function CreateMember(row, index)
 	line:SetScript("OnLeave", GameTooltip_Hide)
 	line:SetScript("OnClick", LFGListApplicantMember_OnMouseDown)
 
-	line.Role = UI.RoleSlot(line, 24)
+	line.Role = UI.RoleSlot(line, 26)
 	line.Role:SetPoint("LEFT", 7, 0)
 
 	line.Best = UI.Text(line, "GameFontHighlightSmall", "muted", "RIGHT")
@@ -63,14 +63,10 @@ local function CreateMember(row, index)
 	-- Other roles this person offered. Click one to bring them in that role.
 	line.Others = {}
 	for otherIndex = 1, 2 do
-		local other = UI.RoleSlot(line, 20, true)
-		other:SetScript("OnClick", function(self)
-			UI.PlayClick()
+		local other = UI.RoleButton(line, function(self)
 			Data.ChooseRole(row.applicantID, line.memberIdx, self.role)
 			ns.Refresh()
 		end)
-		other:SetScript("OnEnter", function(self) UI.SetBorder(self, "selected") end)
-		other:SetScript("OnLeave", function(self) UI.SetBorder(self, "border") end)
 		UI.Tooltip(other, function(self)
 			return "Switch to " .. string.lower(UI.ROLE_NAME[self.role])
 		end)
@@ -85,7 +81,7 @@ local function CreateMember(row, index)
 end
 
 local function CreateRow(row)
-	UI.Skin(row, "row", "borderDim")
+	UI.RowSkin(row)
 
 	row.Header = UI.Text(row, "GameFontHighlightSmall", "muted")
 	row.Header:SetPoint("BOTTOMLEFT", 4, 4)
@@ -94,11 +90,7 @@ local function CreateRow(row)
 	row.Together:SetPoint("TOPLEFT", 8, -4)
 	row.Together:SetText("Applied together")
 
-	row.Dismiss = CreateFrame("Button", nil, row, "UIPanelCloseButtonNoScripts")
-	row.Dismiss:SetSize(22, 22)
-	row.Dismiss:SetPoint("RIGHT", -4, 0)
-	row.Dismiss:SetScript("OnClick", function()
-		UI.PlayClick()
+	row.Dismiss = UI.CancelButton(row, function()
 		if row.data.kind == "application" then
 			C_LFGList.CancelApplication(row.data.application.id)
 		else
@@ -106,6 +98,7 @@ local function CreateRow(row)
 		end
 		ns.Refresh()
 	end)
+	row.Dismiss:SetPoint("RIGHT", -4, 0)
 	UI.Tooltip(row.Dismiss, function()
 		if row.data.kind == "application" then
 			return "Cancel application"
@@ -126,11 +119,8 @@ local function CreateRow(row)
 	row.Members = {}
 
 	-- An application of mine
-	row.Art = row:CreateTexture(nil, "ARTWORK")
-	row.Art:SetSize(30, 30)
-	row.Art:SetPoint("LEFT", 6, 0)
-	row.Short = UI.Text(row, "GameFontNormalSmall", "gold", "CENTER")
-	row.Short:SetPoint("CENTER", row.Art)
+	row.Art = UI.DungeonIcon(row, 34)
+	row.Art:SetPoint("LEFT", 5, 0)
 	row.Title = UI.Text(row, "GameFontNormal", "gold")
 	row.Title:SetPoint("TOPLEFT", 44, -6)
 	row.Title:SetPoint("RIGHT", -96, 0)
@@ -139,7 +129,7 @@ local function CreateRow(row)
 	row.Sub:SetPoint("RIGHT", -96, 0)
 end
 
-local APPLICATION_PARTS = { "Art", "Short", "Title", "Sub" }
+local APPLICATION_PARTS = { "Art", "Title", "Sub" }
 
 local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	line.Role:SetRole(member.role, member.class)
@@ -150,7 +140,7 @@ local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	if member.isLeaver then
 		sub = "|A:groupfinder-icon-leaver:12:12|a " .. sub
 	elseif member.isFriend then
-		sub = sub .. "  |cff82c5ffFriend|r"
+		sub = sub .. "  " .. BATTLENET_FONT_COLOR:WrapTextInColorCode("Friend")
 	end
 	line.Sub:SetText(sub)
 
@@ -219,7 +209,7 @@ local function UpdateApplicant(row, applicant)
 end
 
 local function UpdateApplication(row, application)
-	ns.SearchPane.SetArt(row.Art, row.Short, application.groupID)
+	row.Art:SetDungeon(Data.GetDungeon(application.groupID))
 	row.Title:SetText(application.title)
 	row.Sub:SetText(ns.SearchPane.GetSubtitle(application))
 	row.Invite:Hide()
@@ -242,10 +232,7 @@ local function UpdateRow(row, data)
 	local isApplication = data.kind == "application"
 	row:EnableMouse(false)
 	row.Header:SetShown(isHeader)
-	row.SkinFill:SetShown(not isHeader)
-	for _, edge in pairs(row.SkinEdges) do
-		edge:SetShown(not isHeader)
-	end
+	row.Fill:SetShown(not isHeader)
 	for _, part in ipairs(APPLICATION_PARTS) do
 		row[part]:SetShown(isApplication)
 	end
@@ -291,7 +278,7 @@ end
 local function UpdateListed(listing)
 	local applicants, open, problem = Data.GetApplicants(listing)
 	local card = pane.Card
-	ns.SearchPane.SetArt(card.Art, card.Short, listing.groupID)
+	card.Art:SetDungeon(Data.GetDungeon(listing.groupID))
 	card.Title:SetText(listing.title)
 	card.Sub:SetText(listing.activityName)
 	ns.SearchPane.SetSlots(card.Slots, Data.GetOwnMembers())
@@ -318,7 +305,7 @@ local function UpdateUnlisted()
 	local activityID, groupID, level = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel()
 	local dungeon = groupID and Data.GetDungeon(groupID)
 	local card = pane.Card
-	ns.SearchPane.SetArt(card.Art, card.Short, groupID)
+	card.Art:SetDungeon(dungeon)
 	if activityID and level and level > 0 then
 		card.Title:SetText("List your +" .. level)
 		card.Sub:SetText(dungeon and dungeon.name or C_LFGList.GetActivityFullName(activityID) or "")
@@ -358,7 +345,9 @@ function ApplicantPane.Update()
 	card.Need:SetShown(isListed)
 	pane.Message:SetText(message or "")
 	pane.List:SetRows(rows)
-	pane.Footer:SetShown(isListed and not LFGListUtil_IsEntryEmpowered())
+	local showFooter = isListed and not LFGListUtil_IsEntryEmpowered()
+	pane.Footer:SetShown(showFooter)
+	pane.List:SetPoint("BOTTOMRIGHT", -4, showFooter and 28 or 8)
 
 	pane.tabLabel = isListed and "Applicants" or "My applications"
 	pane.tabCount = count or 0
@@ -378,12 +367,18 @@ function ApplicantPane.Create(parent)
 	card:SetHeight(70)
 	card:SetPoint("TOPLEFT", 8, -8)
 	card:SetPoint("TOPRIGHT", -8, -8)
-	UI.Skin(card, "window", "border")
-	card.Art = card:CreateTexture(nil, "ARTWORK")
-	card.Art:SetSize(32, 32)
+	-- The banner of Blizzard's applicant list, cut to the height of the card.
+	card:SetClipsChildren(true)
+	card.Banner = CreateFrame("Frame", nil, card)
+	card.Banner:SetAllPoints()
+	card.Banner:SetFrameLevel(card:GetFrameLevel())
+	card.Banner.Texture = card.Banner:CreateTexture(nil, "BACKGROUND")
+	card.Banner.Texture:SetAtlas("groupfinder-background-dungeons")
+	card.Banner.Texture:SetPoint("LEFT")
+	card.Banner.Texture:SetPoint("RIGHT")
+	card.Banner.Texture:SetHeight(98)
+	card.Art = UI.DungeonIcon(card, 34)
 	card.Art:SetPoint("TOPLEFT", 7, -6)
-	card.Short = UI.Text(card, "GameFontNormalSmall", "gold", "CENTER")
-	card.Short:SetPoint("CENTER", card.Art)
 	card.Slots = {}
 	for index = 1, 5 do
 		local slot = UI.RoleSlot(card, 18)

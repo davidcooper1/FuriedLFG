@@ -175,21 +175,21 @@ end
 
 function Filters.IsOptionSelected(options, key)
 	local server = Filters.GetServer()
-	return not Filters.IsAny(options, server) and server[key]
+	return Filters.IsAny(options, server) or server[key]
 end
 
 function Filters.ToggleOption(options, key)
+	local selected = not Filters.IsOptionSelected(options, key)
 	local server = Filters.GetServer()
 	if Filters.IsAny(options, server) then
 		for _, option in ipairs(options) do
-			server[option.key] = option.key == key
+			server[option.key] = true
 		end
-	else
-		server[key] = not server[key]
-		if Filters.IsAny(options, server) then
-			for _, option in ipairs(options) do
-				server[option.key] = true
-			end
+	end
+	server[key] = selected
+	if Filters.IsAny(options, server) then
+		for _, option in ipairs(options) do
+			server[option.key] = true
 		end
 	end
 	SaveServer(server)
