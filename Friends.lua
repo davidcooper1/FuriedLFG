@@ -256,6 +256,7 @@ end
 
 -- Sets member.friend for the friends among a result's members, and
 -- result.otherFriends to the coloured names of those without a match, or nil.
+-- Also sets member.fullName, "Name-Realm", where a friend's realm is known.
 -- The first match counts: Battle.net, character friend, guild, community. Only
 -- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
@@ -282,7 +283,7 @@ function Friends.Read(result)
 
 	local matchedNames, matchedAccounts, numAccounts = {}, {}, 0
 	for _, member in ipairs(result.members) do
-		member.friend = nil
+		member.friend, member.fullName = nil, nil
 		local short, full = Split(Friends.GetName(result, member))
 		if short then
 			local exact = timesUsed[short] > 1
@@ -290,6 +291,7 @@ function Friends.Read(result)
 			local account = not person and Find(bnet, short, full, member.class, exact)
 			if person then
 				person.isMatched = true
+				member.fullName = person.full
 				member.friend = { kind = person.kind, tooltip = person.kind == "bnet" and person.name or nil }
 				if person.kind == "bnet" then
 					numAccounts = numAccounts + 1
@@ -298,6 +300,7 @@ function Friends.Read(result)
 				end
 			elseif account then
 				member.friend = { kind = "bnet", tooltip = account.name }
+				member.fullName = account.full
 				numAccounts = numAccounts + 1
 				matchedAccounts[account.name or ""] = true
 				matchedAccounts[account.tag or ""] = true

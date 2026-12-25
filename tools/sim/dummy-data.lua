@@ -183,6 +183,28 @@ function L.GetSearchResultFriends(id)
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
 	return {}, {}, {}
 end
+-- Raider.IO: Brannoch is on one realm, Tindle on two, Maeve on none. Notes every
+-- character it does not have, like the real one.
+local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Tindle-Illidan"] = 1985, ["Tindle-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
+RaiderIO_MissingCharacters = {}
+demo.lookups = 0
+RaiderIO = {
+	GetProfile = function(name, realm)
+		demo.lookups = demo.lookups + 1
+		local score = ON_RAIDERIO[name .. "-" .. realm]
+		if not score then RaiderIO_MissingCharacters[name .. "-" .. realm] = true end
+		return score and { name = name, realm = realm } or nil
+	end,
+	ShowProfile = function(tooltip, name, realm)
+		local score = ON_RAIDERIO[name .. "-" .. realm]
+		if not score then return false end
+		tooltip:AddLine(" ")
+		tooltip:AddDoubleLine("Raider.IO M+ Score", score, 1, 0.85, 0, 1, 0.5, 0)
+		tooltip:Show()
+		return true
+	end,
+}
+
 -- Quick Join: group 6 (by its party) with a Battle.net friend and group 4 with a
 -- guild member, neither flagged by the game, a queue for a random dungeon, and a listing that
 -- the game has no data for. Empty until the test turns it on.

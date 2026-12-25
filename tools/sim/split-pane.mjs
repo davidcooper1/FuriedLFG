@@ -90,6 +90,26 @@ export default async (S, run) => {
   step('lua SlashCmdList.FURIEDLFG("debug")');
   step(`secure FLFG_SPEC = ${group(3)}.Details.Members[1].Spec FLFG_SPEC:SetText("Marksmanship Hunter")`);
   step('expect FLFG_SPEC:GetUnboundedStringWidth() <= FLFG_SPEC:GetWidth()');
+  // Tooltips of the role icons, with Raider.IO
+  const tip = 'local t = "" for i = 1, GameTooltip:NumLines() do t = t .. (_G["GameTooltipTextLeft" .. i]:GetText() or "") .. ";" end FLFG_TIP = t';
+  step(`lua FuriedLFGSplitPane.Search.List.ScrollBox:ScrollToBegin()`); step('wait 0.2');
+  step(`hover ${group(1)}.Slots[1]`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP:find("Brannoch") and FLFG_TIP:find("Protection Warrior, leader") and FLFG_TIP:find("Illidan %(only match") and FLFG_TIP:find("M%+ Score") and true');
+  step('expect next(RaiderIO_MissingCharacters) == nil');
+  step(`shot ${path.join(shots, '2e-raiderio.png')}`);
+  step('secure FLFG_BEFORE = FLFG_DEMO.lookups');
+  step(`hover ${group(1)}.Slots[2]`); step('wait 0.3'); step(`secure ${tip}`);
+  step('expect FLFG_TIP:find("Restoration Shaman") and not FLFG_TIP:find("Raider")');
+  step(`expect not ${group(1)}.Slots[4]:IsMouseMotionEnabled()`);
+  step(`hover ${group(1)}.Slots[1]`); step('wait 0.3');
+  step('expect FLFG_DEMO.lookups == FLFG_BEFORE');
+  step(`hover ${group(4)}.Slots[3]`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP:find("Tindle") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
+  // Clicks on an icon go to the row
+  step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
+  step(`expect ${group(4)}.Details:IsShown()`);
+  step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
+
   // Quick Join: friends in groups that the game did not flag
   step(`expect ${group(4)}.data.friends == 0`);
   step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6", 1)'); step('wait 0.3');
