@@ -11,6 +11,7 @@ local UI, Data, Filters, Friends = ns.UI, ns.Data, ns.Filters, ns.Friends
 local SearchPane = {}
 ns.SearchPane = SearchPane
 
+local SEARCH_DELAY = 0.15 -- seconds on a slot before Raider.IO is searched
 local ROW_HEIGHT = 42
 local MEMBER_HEIGHT = 17
 local SPEC_WIDTH = 132 -- fits "Marksmanship Hunter"
@@ -18,6 +19,7 @@ local MAX_CHIPS = 12
 
 local pane
 local results = {}
+local shownResults = {} -- after filtering, in order
 local problem
 local expandedID
 
@@ -35,20 +37,6 @@ end
 
 function SearchPane.IsSearching()
 	return GetSearchPanel().searching
-end
-
--- Shows a preset's key range to type in the search box. Addons must not focus
--- that box: the game may then block the player's own typing in it. If the range is
--- already typed there, searches right away.
-function SearchPane.SearchForKeys(range)
-	local box = GetSearchPanel().SearchBox
-	if box:GetText() == range then
-		Filters.pendingSearch = nil
-		SearchPane.Search()
-		return
-	end
-	Filters.pendingSearch = range
-	ns.Refresh()
 end
 
 function SearchPane.GetResults()
@@ -80,6 +68,9 @@ local STATUS_TEXT = {
 }
 
 function SearchPane.GetStatusText(result)
+	if result.isOwn then
+		return "You", "white"
+	end
 	if result.isDelisted then
 		return "Delisted", "muted"
 	end
@@ -121,6 +112,100 @@ local function SignUp(row)
 	end
 end
 
+-- "Name-Realm" where the realm is known, else the name, or nil. The game gives
+-- the leader's realm apart from the list of members, and leaves it out if it is
+-- the player's own.
+local function GetFullName(result, member)
+	local leaderName = member.isLeader and result.leaderName
+	if leaderName and not Data.IsSecret(leaderName) and leaderName ~= "" then
+		return leaderName:find("-", 1, true) and leaderName or leaderName .. "-" .. GetNormalizedRealmName()
+	end
+	return member.fullName or member.name
+end
+
+-- Tooltip of a filled role slot or a name: who it is, and their Raider.IO lines.
+local function ShowMemberTooltip(owner)
+	local member, result = owner.member, owner.result
+	Friends.Read(result) -- for the realms of friends, guild and community members
+	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
+	local fullName = GetFullName(result, member)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	if member.friend and member.friend.kind == "self" then
+		GameTooltip:SetText(member.friend.tooltip)
+		GameTooltip:Show()
+		return
+	end
+	if not fullName or Data.IsSecret(fullName) then
+		-- The game does not name every player.
+		GameTooltip:SetText(Data.ClassColor(member.class, spec))
+		GameTooltip:Show()
+		return
+	end
+	local crown = member.isLeader and CreateAtlasMarkup("groupfinder-icon-leader", 14, 9) .. " " or ""
+	GameTooltip:SetText(crown .. Data.ClassColor(member.class, fullName))
+	GameTooltip:AddLine(spec, 1, 1, 1)
+	local description = member.friend and Friends.GetDescription(member.friend)
+	if description then
+		GameTooltip:AddLine(description)
+	end
+
+	local Lookup = ns.RaiderIO
+	if Lookup.IsAvailable() then
+		local name, realm = fullName:match("^([^%-]+)%-(.+)$")
+		name = name or fullName
+		local problem
+		if not realm and not Lookup.IsKnown(name) then
+			-- Only when the mouse stays, not for every one it passes over
+			C_Timer.After(SEARCH_DELAY, function()
+				if owner.member == member and GameTooltip:IsOwned(owner) then
+					ns.Time("the Raider.IO search", Lookup.FindRealm, name)
+					ShowMemberTooltip(owner)
+				end
+			end)
+		else
+			if not realm then
+				realm, problem = Lookup.FindRealm(name)
+				if realm then
+					GameTooltip:AddLine(realm .. " (only match on Raider.IO)", UI.Color("muted"))
+				end
+			end
+			if problem == "several" then
+				GameTooltip:AddLine("Several players on Raider.IO have this name.", UI.Color("muted"))
+			elseif not realm or not Lookup.AddToTooltip(GameTooltip, name, realm) then
+				GameTooltip:AddLine("Not found on Raider.IO.", UI.Color("muted"))
+			end
+		end
+	end
+	GameTooltip:Show()
+end
+
+-- For a frame with a member and a result. Clicks go to the row, which stays lit
+-- while the mouse is on the frame.
+local function AddMemberTooltip(owner, row)
+	owner:SetScript("OnEnter", function(self)
+		row:LockHighlight()
+		ShowMemberTooltip(self)
+	end)
+	owner:SetScript("OnLeave", function()
+		row:UnlockHighlight()
+		GameTooltip:Hide()
+	end)
+end
+
+-- Nobody, when member is nil: the mouse goes to the row then.
+local function SetTooltipMember(owner, member, result)
+	owner.member, owner.result = member, result
+	owner:EnableMouse(false)
+	owner:SetMouseMotionEnabled(member ~= nil)
+	if GameTooltip:IsOwned(owner) then
+		if member then
+			ShowMemberTooltip(owner)
+		else
+			GameTooltip:Hide()
+		end
+	end
+end
+
 local function CreateDetails(row)
 	local details = CreateFrame("Frame", nil, row)
 	details:SetPoint("TOPLEFT", 0, -ROW_HEIGHT)
@@ -139,11 +224,17 @@ local function CreateDetails(row)
 		line.Spec:SetWidth(SPEC_WIDTH)
 		-- A column of its own, so that names line up in every group
 		line.Name = UI.Text(line, "GameFontHighlightSmall")
-		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 24, 0)
+		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 40, 0) -- room for two icons
 		line.Name:SetPoint("RIGHT")
-		-- In front of the names. The tooltip also shows on the name.
+		line.NameHover = CreateFrame("Frame", nil, line)
+		line.NameHover:SetHeight(MEMBER_HEIGHT)
+		AddMemberTooltip(line.NameHover, row)
+		-- In front of the names, and part of their tooltip area
 		line.Friend = UI.FriendIcon(line)
 		line.Friend:SetPoint("LEFT", line.Name, "LEFT", -19, 0)
+		line.Crown = line:CreateTexture(nil, "ARTWORK")
+		line.Crown:SetAtlas("groupfinder-icon-leader")
+		line.Crown:SetSize(14, 9)
 		details.Members[index] = line
 	end
 	details.OtherFriends = UI.Text(details, "GameFontHighlightSmall", "muted")
@@ -172,6 +263,7 @@ local function CreateRow(row)
 	for index = 5, 1, -1 do
 		local slot = UI.RoleSlot(row, 18)
 		slot:SetPoint("TOPRIGHT", -58 - (5 - index) * 20, -12)
+		AddMemberTooltip(slot, row)
 		row.Slots[index] = slot
 	end
 
@@ -189,7 +281,8 @@ local function CreateRow(row)
 			Friends.Read(self.data)
 			Friends.PrintNames(self.data)
 		end
-		ns.Refresh()
+		-- Nothing else changes, so there is no need to read the groups again.
+		ns.Time("expanding", pane.List.SetRows, pane.List, shownResults)
 	end)
 end
 
@@ -204,6 +297,7 @@ function SearchPane.SetSlots(slots, members)
 	for index, role in ipairs(Data.SLOTS) do
 		local member = table.remove(queues[role], 1)
 		slots[index]:SetRole(role, member and member.class)
+		slots[index].member = member
 	end
 end
 
@@ -214,7 +308,7 @@ local function UpdateDetails(row, result)
 	local details = row.Details
 	details:Show()
 
-	local members = CopyTable(result.members)
+	local members = { unpack(result.members) } -- sorted here, so not the list itself
 	table.sort(members, function(a, b)
 		return (ROLE_ORDER[a.role] or 4) < (ROLE_ORDER[b.role] or 4)
 	end)
@@ -229,15 +323,22 @@ local function UpdateDetails(row, result)
 			if name then
 				tinsert(parts, name)
 			end
-			if member.isLeader then
-				tinsert(parts, "|cffa6a6a6Leader|r")
-			end
 			if member.isLeaver then
 				tinsert(parts, "|A:groupfinder-icon-leaver:12:12|a")
 			end
 			line.Name:SetText(table.concat(parts, "  "))
 			line.Friend:SetFriend(member.friend)
-			line.Friend:SetWidth(19 + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth()))
+			line.Friend:SetMouseMotionEnabled(false)
+			local iconWidth = member.friend and 19 or 0
+			line.Crown:SetShown(member.isLeader == true)
+			if member.isLeader then
+				-- Before the friend icon, so that the names stay in line
+				iconWidth = iconWidth + 18
+				line.Crown:SetPoint("LEFT", line.Name, "LEFT", -iconWidth, 0)
+			end
+			line.NameHover:SetPoint("LEFT", line.Name, "LEFT", -iconWidth, 0)
+			line.NameHover:SetWidth(math.max(1, iconWidth + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth())))
+			SetTooltipMember(line.NameHover, name and member or nil, result)
 		end
 	end
 
@@ -264,7 +365,7 @@ local function UpdateDetails(row, result)
 	details.Requirement:ClearAllPoints()
 	if status then
 		details.Requirement:SetPoint("BOTTOMLEFT", 46, 13)
-		details.Requirement:SetText(status)
+		details.Requirement:SetText(result.isOwn and "This is your group." or status)
 		details.Requirement:SetTextColor(UI.Color(color))
 	else
 		details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
@@ -295,6 +396,9 @@ local function UpdateRow(row, result)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
 	SearchPane.SetSlots(row.Slots, result.members)
+	for _, slot in ipairs(row.Slots) do
+		SetTooltipMember(slot, slot.member, result)
+	end
 
 	local status, color = SearchPane.GetStatusText(result)
 	row.Age:SetWidth(status and 54 or 30)
@@ -380,19 +484,15 @@ function SearchPane.Update()
 		end
 	end
 	local shown = Filters.Apply(results)
+	shownResults = shown
 
 	UpdateChips()
 	UpdateSummary(#shown, #results)
 	UpdateMessage(#shown)
 	pane.List:SetRows(shown)
-
-	local pending = Filters.pendingSearch
-	pane.Hint:SetShown(pending ~= nil)
-	pane.Hint.Text:SetText(pending and ("Click the search box, type |cffffd100%s|r and press Enter."):format(pending) or "")
 end
 
 function SearchPane.OnSearchStarted()
-	Filters.pendingSearch = nil
 	pane.hasSearched = true
 	expandedID = nil
 	ns.Refresh()
@@ -457,21 +557,5 @@ function SearchPane.Create(parent)
 	pane.Message.Text:SetPoint("CENTER", 0, 24)
 	pane.Message.Button = UI.ActionButton(pane.Message, "Search groups", 130, SearchPane.Search)
 	pane.Message.Button:SetPoint("TOP", pane.Message.Text, "BOTTOM", 0, -12)
-
-	pane.Hint = CreateFrame("Frame", nil, pane)
-	pane.Hint:SetHeight(24)
-	pane.Hint:SetPoint("TOPLEFT", pane.BoxAnchor, "BOTTOMLEFT", -6, -3)
-	pane.Hint:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, -33)
-	pane.Hint:SetFrameLevel(pane:GetFrameLevel() + 20)
-	pane.Hint:EnableMouse(true)
-	pane.Hint.Fill = pane.Hint:CreateTexture(nil, "BACKGROUND")
-	pane.Hint.Fill:SetAllPoints()
-	pane.Hint.Fill:SetColorTexture(0.05, 0.05, 0.05, 1)
-	pane.Hint.Bar = pane.Hint:CreateTexture(nil, "BORDER")
-	pane.Hint.Bar:SetAllPoints()
-	pane.Hint.Bar:SetAtlas("groupfinder-highlightbar-yellow")
-	pane.Hint.Bar:SetBlendMode("ADD")
-	pane.Hint.Text = UI.Text(pane.Hint, "GameFontHighlightSmall", "white")
-	pane.Hint.Text:SetPoint("LEFT", 8, 0)
 	return pane
 end

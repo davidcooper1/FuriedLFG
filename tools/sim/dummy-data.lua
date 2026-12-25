@@ -172,14 +172,78 @@ function L.GetSearchResultEncounterInfo() return nil end
 -- community (who are matched in this order).
 results[3].numBNetFriends, results[3].numCharFriends, results[3].numGuildMates = 2, 1, 2
 results[3].members[2].name = "Brakka"
-results[3].members[1].name = "Korrash-Illidan"
+results[3].members[1].name = "Korrash"
 results[3].members[3].name = "Vexley"
-results[3].members[4].name = "Dornan-Area52"
+results[3].members[4].name = "Dornan"
+-- Group 1 has a stranger with the name of a friend, and no friends.
+results[1].members[3].name = "Ashveil"
+-- Group 5 is the player's own once it is listed, led by a friend that the game does not flag.
+results[5].members[2].name = "Furied"
+results[5].leaderName = "Maeve-Illidan"
+-- Only the leader's own field has a realm.
+results[1].leaderName = "Brannoch-Illidan"
+demo.results = results
 function L.GetSearchResultFriends(id)
 	if id == 2 then return { "Sylwen#1234" }, {}, {} end
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
+	-- The game lists the player as one of the guild members in the own group.
+	if id == 5 then return {}, {}, { "Furied" } end
 	return {}, {}, {}
 end
+-- Raider.IO: Ashveil is on one realm, Brannoch and Dornan on two, Maeve on none. Notes every
+-- character it does not have, like the real one.
+local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Brannoch-Area52"] = 1200, ["Tindle-Stormrage"] = 1985, ["Ashveil-Dalaran"] = 2590, ["Vexley-Stormrage"] = 2222, ["Vexley-Illidan"] = 1111, ["Brakka-Area52"] = 1900, ["Dornan-Illidan"] = 2100, ["Dornan-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
+RaiderIO_MissingCharacters = {}
+demo.lookups = 0
+RaiderIO = {
+	GetProfile = function(name, realm)
+		demo.lookups = demo.lookups + 1
+		local score = ON_RAIDERIO[name .. "-" .. realm]
+		if not score then RaiderIO_MissingCharacters[name .. "-" .. realm] = true end
+		return score and { name = name, realm = realm } or nil
+	end,
+	ShowProfile = function(tooltip, name, realm)
+		local score = ON_RAIDERIO[name .. "-" .. realm]
+		if not score then return false end
+		tooltip:AddLine(" ")
+		tooltip:AddDoubleLine("Raider.IO M+ Score", score, 1, 0.85, 0, 1, 0.5, 0)
+		tooltip:Show()
+		return true
+	end,
+}
+
+-- Quick Join: group 6 (by its party) with a Battle.net friend and group 4 with a
+-- guild member, neither flagged by the game, a queue for a random dungeon, and a listing that
+-- the game has no data for. Empty until the test turns it on.
+local SOCIAL = {
+	["Party-6"] = { { "GUID-Vexira" }, { "lfglist", 98 } },
+	["Party-4"] = { { "GUID-Tindle" }, { "lfglist", 4 } },
+	["Party-20"] = { { "GUID-Tindle" }, { "lfg" } },
+	["Party-21"] = { { "GUID-Tindle" }, { "lfglist", 99 } },
+}
+local PEOPLE = { [UnitGUID("player")] = { "Furied", "MONK" }, ["Player-60-0ABCDF10"] = { "Maeve", "PRIEST", "Illidan" }, ["GUID-Vexira"] = { "Vexira", "DEMONHUNTER" }, ["GUID-Tindle"] = { "Tindle", "DRUID" } }
+function C_SocialQueue.GetAllGroups()
+	return demo.quickJoin and { "Party-20", "Party-21", "Party-6", "Party-4" } or {}
+end
+function C_SocialQueue.GetGroupMembers(guid)
+	local members = {}
+	for index, person in ipairs(SOCIAL[guid][1]) do members[index] = { guid = person } end
+	return members
+end
+function C_SocialQueue.GetGroupQueues(guid)
+	return { { clientID = 1, eligible = true, queueData = { queueType = SOCIAL[guid][2][1], lfgListID = SOCIAL[guid][2][2] } } }
+end
+local GetPlayerInfo = GetPlayerInfoByGUID
+function GetPlayerInfoByGUID(guid)
+	local person = PEOPLE[guid]
+	if person then return person[2], person[2], "Human", "Human", 2, person[1], person[3] or "" end
+	return GetPlayerInfo(guid)
+end
+function C_BattleNet.GetAccountInfoByGUID(guid)
+	return guid == "GUID-Vexira" and { accountName = "Vex", battleTag = "Vex#3344" }
+		or guid == "Player-60-0ABCDF10" and { accountName = "Mae", battleTag = "Mae#5566" } or nil
+end
+function IsGuildMember(guid) return guid == "GUID-Tindle" end
 function BNGetNumFriends() return 2, 2, 0, 0 end
 function C_BattleNet.GetFriendAccountInfo(friendIndex)
 	local name = friendIndex == 2 and "Ash" or "Korr"
@@ -193,16 +257,22 @@ function C_BattleNet.GetFriendGameAccountInfo(friendIndex)
 	return { clientProgram = BNET_CLIENT_WOW, wowProjectID = WOW_PROJECT_ID, characterName = "Korrash", realmName = "Illidan", classFilename = "EVOKER" }
 end
 function GetNormalizedRealmName() return "Stormrage" end
-function C_Club.GetSubscribedClubs() return { { clubId = 1, name = "Weekend Keys", clubType = Enum.ClubType.Character } } end
-function C_Club.AreMembersReady() return demo.membersReady or false end
+function C_Club.GetSubscribedClubs() return { { clubId = 2, name = "Guild", clubType = Enum.ClubType.Guild }, { clubId = 1, name = "Weekend Keys", clubType = Enum.ClubType.Character } } end
+demo.membersReady = {}
+function C_Club.AreMembersReady(clubID) return demo.membersReady[clubID] or false end
 function C_Club.FocusMembers(clubID)
-	C_Timer.After(0.1, function() demo.membersReady = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
+	C_Timer.After(0.1, function() demo.membersReady[clubID] = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
 end
-function C_Club.GetClubMembers() return demo.membersReady and { 1, 2, 3 } or {} end
-function C_Club.GetMemberInfo(_, id)
+function C_Club.GetClubInfo(clubID) return { clubId = clubID, name = clubID == 1 and "Weekend Keys" or "Guild" } end
+function C_Club.GetClubMembers(clubID) return demo.membersReady[clubID] and { 1, 2, 3 } or {} end
+function C_Club.GetMemberInfo(clubID, id)
+	if clubID == 2 then
+		-- Vexley is on the player's own realm.
+		return ({ { name = "Me", isSelf = true }, { name = "Vexley", classID = 4, isSelf = false }, { name = "Brakka-Area52", classID = 6, isSelf = false } })[id]
+	end
 	return ({ { name = "Me", isSelf = true }, { name = "Dornan-Area52", classID = 9, isSelf = false }, { name = "Ironhide-Tichondrius", classID = 1, isSelf = false } })[id]
 end
-function C_CreatureInfo.GetClassInfo(id) return ({ [1] = { classFile = "WARRIOR", classID = 1 }, [9] = { classFile = "WARLOCK", classID = 9 } })[id] end
+function C_CreatureInfo.GetClassInfo(id) return ({ [1] = { classFile = "WARRIOR", classID = 1 }, [6] = { classFile = "DEATHKNIGHT", classID = 6 }, [4] = { classFile = "ROGUE", classID = 4 }, [9] = { classFile = "WARLOCK", classID = 9 } })[id] end
 
 function L.GetApplications() return CopyTable(demo.applications) end
 function L.GetNumApplications() return #demo.applications, #demo.applications end

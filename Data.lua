@@ -20,13 +20,20 @@ local function IsSecret(value)
 end
 Data.IsSecret = IsSecret
 
+-- True while the game hides listings from addons.
+local function IsHidden()
+	return C_ChatInfo.InChatMessagingLockdown() == true
+end
+
 local function GetDungeonCategory()
 	return GROUP_FINDER_CATEGORY_ID_DUNGEONS
 end
 
 -- Season dungeons -----------------------------------------------------------
 
-local seasonDungeons
+local BEST_LIFETIME = 5 -- seconds before the best runs are read again
+
+local seasonDungeons, bestReadAt
 local byGroup = {}
 
 -- "Temple of Sethraliss" -> "ToS", "Murder Row" -> "MR".
@@ -56,7 +63,7 @@ end
 
 function Data.GetSeasonDungeons()
 	if not seasonDungeons or #seasonDungeons == 0 then
-		seasonDungeons = {}
+		seasonDungeons, bestReadAt = {}, nil
 		wipe(byGroup)
 		local category = GetDungeonCategory()
 		local filter = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE)
@@ -79,8 +86,11 @@ function Data.GetSeasonDungeons()
 			end
 		end
 	end
-	for _, dungeon in ipairs(seasonDungeons) do
-		dungeon.best = dungeon.challengeID and GetBestLevel(dungeon.challengeID) or 0
+	if not bestReadAt or GetTime() - bestReadAt >= BEST_LIFETIME then
+		bestReadAt = GetTime()
+		for _, dungeon in ipairs(seasonDungeons) do
+			dungeon.best = dungeon.challengeID and GetBestLevel(dungeon.challengeID) or 0
+		end
 	end
 	return seasonDungeons
 end
@@ -115,24 +125,15 @@ function Data.GetKeystoneActivity(dungeon)
 	return dungeon.keystoneActivity
 end
 
--- Range to push: from one above the lowest completed key to the higher of two
--- above it or one above the highest completed key. Dungeons without a
--- completed key are left out.
-function Data.GetPushRange()
-	local lowest, highest
-	for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
-		if dungeon.best > 0 then
-			lowest = math.min(lowest or dungeon.best, dungeon.best)
-			highest = math.max(highest or dungeon.best, dungeon.best)
-		end
-	end
-	if not lowest then
-		return nil
-	end
-	return lowest + 1, math.max(lowest + 2, highest + 1)
-end
-
 -- Search results ------------------------------------------------------------
+
+local activities = {} -- by ID; these do not change
+
+local function GetActivity(activityID)
+	local activity = activities[activityID] or C_LFGList.GetActivityInfoTable(activityID)
+	activities[activityID] = activity
+	return activity
+end
 
 local function ReadMembers(resultID, numMembers)
 	local members = {}
@@ -165,7 +166,7 @@ local function ReadResult(resultID)
 		return nil, "secret"
 	end
 	local activityID = info.activityIDs and info.activityIDs[1]
-	local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+	local activity = activityID and GetActivity(activityID)
 	local members = ReadMembers(resultID, info.numMembers)
 	if not members then
 		return nil, "secret"
@@ -194,29 +195,110 @@ local function ReadResult(resultID)
 		rating = info.leaderOverallDungeonScore or 0,
 		requiredRating = info.requiredDungeonScore or 0,
 		requiredItemLevel = info.requiredItemLevel or 0,
+		partyGUID = info.partyGUID,
+		hasSelf = info.hasSelf,
 		age = info.age or 0,
+		listedAt = GetTime() - (info.age or 0),
 		numMembers = info.numMembers,
 		members = members,
 		counts = counts,
 		hasLeaver = hasLeaver,
-		friends = (info.numBNetFriends or 0) + (info.numCharFriends or 0) + (info.numGuildMates or 0),
+		flaggedFriends = (info.numBNetFriends or 0) + (info.numCharFriends or 0) + (info.numGuildMates or 0),
+		friends = 0, -- the flagged ones, or those that Quick Join knows if that is more
 		isDelisted = info.isDelisted,
 		status = declines and declines[info.partyGUID] or pendingStatus or appStatus or "none",
 	}
 end
 Data.ReadResult = ReadResult
 
+-- Reading 100 groups takes several hundred calls, too many to repeat on every
+-- redraw. A group is read again when the game says that it changed.
+local knownResults = {}
+
+function Data.ForgetResult(resultID)
+	knownResults[resultID] = nil
+end
+
+function Data.ForgetResults()
+	wipe(knownResults)
+end
+
+local function GetResult(resultID)
+	local result, problem = knownResults[resultID], nil
+	if not result then
+		result, problem = ReadResult(resultID)
+		knownResults[resultID] = result
+	end
+	if result then
+		result.friends = result.flaggedFriends
+		result.quickJoin = nil -- people the player knows in it, by GUID
+		result.isOwn = false
+		result.age = GetTime() - result.listedAt
+	end
+	return result, problem
+end
+
+-- The game does not flag every group that has a friend. Quick Join knows more of
+-- them, so this ties its groups to the search results.
+local function AddQuickJoin(results)
+	local groups, isNew = ns.Friends.GetQuickJoinGroups()
+	local byID, byParty = {}, {}
+	for _, group in ipairs(groups) do
+		byID[group.id] = group
+		byParty[group.partyGUID] = group
+	end
+	local found, unflagged = 0, 0
+	for _, result in ipairs(results) do
+		local group = byID[result.id] or byParty[result.partyGUID or ""]
+		if group and not result.isOwn then
+			found = found + 1
+			unflagged = unflagged + (result.friends == 0 and group.numFriends > 0 and 1 or 0)
+			result.quickJoin = group.people
+			result.friends = math.max(result.friends, group.numFriends)
+		end
+	end
+	if isNew then
+		ns.Log(("Quick Join: %d premade groups, %d in the results, %d of them not flagged by the game"):format(#groups, found, unflagged))
+	end
+end
+
+-- Marks the listing that the player is in.
+local function MarkOwnGroup(results)
+	if not C_LFGList.HasActiveEntryInfo() then
+		return
+	end
+	local ownLeader = ns.Friends.GetOwnLeader()
+	for _, result in ipairs(results) do
+		if result.hasSelf or ownLeader and ns.Friends.IsSameLeader(result.leaderName, ownLeader) then
+			local people, numFriends = ns.Friends.GetOwnGroup()
+			result.isOwn = true
+			result.quickJoin = people
+			result.friends = numFriends -- the game counts the player as a guild member
+			return
+		end
+	end
+end
+
 function Data.GetResults()
+	if IsHidden() then
+		return nil, "secret"
+	end
+	-- The state of my own applications can change without an event.
+	for _, resultID in ipairs(C_LFGList.GetApplications() or {}) do
+		Data.ForgetResult(resultID)
+	end
 	local _, ids = C_LFGList.GetFilteredSearchResults()
 	local results = {}
 	for _, resultID in ipairs(ids or {}) do
-		local result, problem = ReadResult(resultID)
+		local result, problem = GetResult(resultID)
 		if problem then
 			return nil, problem
 		elseif result then
 			tinsert(results, result)
 		end
 	end
+	MarkOwnGroup(results)
+	AddQuickJoin(results)
 	return results
 end
 

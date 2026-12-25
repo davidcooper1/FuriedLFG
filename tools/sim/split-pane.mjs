@@ -55,6 +55,8 @@ export default async (S, run) => {
   step(`click ${group(1)}`);
   step('wait 0.3');
   shot('2-expanded.png');
+  // Has a friend's name, but the game reports no friends in this group
+  step(`expect not ${group(1)}.Details.Members[3].Friend:IsShown()`);
   // Enter in the search box and the refresh button search
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.SearchPanel.SearchBox'); step('key ENTER'); step('wait 1');
@@ -73,15 +75,95 @@ export default async (S, run) => {
   step(`secure FLFG_KINDS = "" for _, line in ipairs(${group(3)}.Details.Members) do if line:IsShown() and line.Friend:IsShown() then local r, g, b = line.Friend.Icon:GetVertexColor() FLFG_KINDS = FLFG_KINDS .. (not line.Friend.Light:IsShown() and "blue" or r > 0.9 and "yellow" or "green") .. (line.Friend.tooltip and " " .. line.Friend.tooltip or "") .. ";" end end`);
   step('expect FLFG_KINDS == "blue;blue Korr;green;yellow;"');
   step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Mossy") and true`);
+  // Only the leader has a crown, clear of the spec
+  step(`expect ${group(3)}.Details.Members[2].Crown:IsShown() and not ${group(3)}.Details.Members[1].Crown:IsShown() and not ${group(3)}.Details.Members[3].Crown:IsShown()`);
+  step(`expect ${group(3)}.Details.Members[2].Crown:GetLeft() >= ${group(3)}.Details.Members[2].Spec:GetRight()`);
   shot('2b-expanded.png');
+  // Two members with the friend's name: no icon for either, and the friend is named below
+  const update = `FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 3)`;
+  step(`secure FLFG_DEMO.results[3].members[4].name = "Korrash" ${update}`); step('wait 0.3');
+  step(`expect not ${group(3)}.Details.Members[2].Friend:IsShown() and not ${group(3)}.Details.Members[4].Friend:IsShown()`);
+  step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Korr#1122") and true`);
+  step(`secure FLFG_DEMO.results[3].members[4].name = "Dornan" ${update}`); step('wait 0.3');
   step(`hover ${group(3)}.Details.Members[2].Friend`); step('wait 0.2');
-  step('expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText() == "Korr"');
+  step('expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText():find("Korrash%-") and GameTooltipTextLeft3:GetText():find("Korr#1122") and true');
   step(`shot ${path.join(shots, '2c-friend-tooltip.png')}`);
   step('lua SlashCmdList.FURIEDLFG("debug")');
   step(`click ${group(3)}`); step('wait 0.2'); step(`click ${group(3)}`); step('wait 0.3');
   step('lua SlashCmdList.FURIEDLFG("debug")');
   step(`secure FLFG_SPEC = ${group(3)}.Details.Members[1].Spec FLFG_SPEC:SetText("Marksmanship Hunter")`);
   step('expect FLFG_SPEC:GetUnboundedStringWidth() <= FLFG_SPEC:GetWidth()');
+  // Tooltips of the role icons, with Raider.IO
+  const tip = 'local t = "" for i = 1, GameTooltip:NumLines() do t = t .. (_G["GameTooltipTextLeft" .. i]:GetText() or "") .. ";" end FLFG_TIP = t';
+  step(`lua FuriedLFGSplitPane.Search.List.ScrollBox:ScrollToBegin()`); step('wait 0.2');
+  const hover = (id, slot) => { step(`hover ${group(id)}.Slots[${slot}]`); step('wait 0.4'); step(`secure ${tip}`); };
+  // The leader's realm is known, also when it is the player's own
+  hover(1, 1);
+  step('expect FLFG_TIP:find("Brannoch%-Illidan") and FLFG_TIP:find("^|A:groupfinder%-icon%-leader") and FLFG_TIP:find("Protection Warrior;") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  step(`shot ${path.join(shots, '2e-raiderio.png')}`);
+  hover(4, 3);
+  step('expect FLFG_TIP:find("Tindle%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  // So are those of guild and community members, from the member lists
+  hover(3, 3);
+  step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  // and a line says how I know them
+  step('expect FLFG_TIP:find("Rogue;|cff%x+Guildmate|r;") and not FLFG_TIP:find("icon%-leader")');
+  step(`shot ${path.join(shots, '2f-guild-tooltip.png')}`);
+  hover(3, 2);
+  step('expect FLFG_TIP:find("Evoker;|cff%x+Korr#1122|r;") and true');
+  step(`shot ${path.join(shots, '2g-bnet-tooltip.png')}`);
+  hover(3, 1);
+  step('expect FLFG_TIP:find("|cff%x+WoW friend|r;") and true');
+  step('expect FLFG_TIP:find("Brakka%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  hover(3, 4);
+  step('expect FLFG_TIP:find("|cff%x+Weekend Keys|r;") and true');
+  step(`shot ${path.join(shots, '2h-community-tooltip.png')}`);
+  step('expect FLFG_TIP:find("Dornan%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  step('expect FLFG_DEMO.lookups == 0');
+  // Without a realm: one match, several, and no name at all
+  hover(1, 3);
+  step('expect not FLFG_TIP:find("friend") and not FLFG_TIP:find("#")');
+  step('expect FLFG_TIP:find("Ashveil") and FLFG_TIP:find("Dalaran %(only match") and FLFG_TIP:find("M%+ Score") and true');
+  step('expect next(RaiderIO_MissingCharacters) == nil');
+  step('secure FLFG_BEFORE = FLFG_DEMO.lookups');
+  hover(1, 2);
+  step('expect FLFG_TIP:find("Restoration Shaman") and not FLFG_TIP:find("Raider")');
+  step(`expect not ${group(1)}.Slots[4]:IsMouseMotionEnabled()`);
+  hover(1, 3);
+  step('expect FLFG_DEMO.lookups == FLFG_BEFORE');
+  const rename = (name) => { step(`secure FLFG_DEMO.results[1].members[3].name = "${name}" FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 1)`); step('wait 0.3'); };
+  rename('Dornan'); // not the community's Dornan, who has another class
+  hover(1, 3);
+  step('expect FLFG_TIP:find("Dornan") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
+  rename('Ashveil');
+  // A name in an expanded group has the same tooltip as its role icon, and clicks go through
+  hover(3, 2); step('secure FLFG_SLOT_TIP = FLFG_TIP');
+  step(`hover ${group(3)}.Details.Members[2].NameHover`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP == FLFG_SLOT_TIP and FLFG_TIP:find("Korr#1122") and true');
+  step(`shot ${path.join(shots, '2i-name-tooltip.png')}`);
+  step(`hover ${group(3)}.Details.Members[3].NameHover`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and true');
+  step(`click ${group(3)}.Details.Members[3].NameHover`); step('wait 0.3');
+  step(`expect not ${group(3)}.Details:IsShown() and not GameTooltip:IsShown()`);
+  step(`click ${group(3)}`); step('wait 0.3');
+  // Clicks on an icon go to the row
+  step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
+  step(`expect ${group(4)}.Details:IsShown()`);
+  step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
+
+  // Quick Join: friends in groups that the game did not flag
+  step(`expect ${group(4)}.data.friends == 0`);
+  step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6", 1)'); step('wait 0.3');
+  step('expect FuriedLFGSplitPane.Search.Count:GetText() == "12 groups"');
+  step(`click ${group(4)}`); step('wait 0.3');
+  step(`expect ${group(4)}.data.friends == 1 and ${group(4)}.Details.Members[1].Friend:IsShown() and ${group(4)}.Details.Members[1].Friend.Light:IsShown()`);
+  step(`click ${group(6)}`); step('wait 0.3');
+  step(`expect ${group(6)}.data.friends == 1 and ${group(6)}.Details.Members[1].Friend.tooltip == "Vex" and not ${group(6)}.Details.OtherFriends:IsShown()`);
+  step('move 1800 700'); step('wait 0.1');
+  shot('2d-quick-join.png');
+  step('secure FLFG_DEMO.quickJoin = false FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6")'); step('wait 0.3');
+  step(`expect ${group(6)}.data.friends == 0`);
+
   step(`click ${group(1)}`); step('wait 0.3');
   step(`click ${group(1)}.Details.SignUp`);
   step('wait 0.2');
@@ -123,10 +205,10 @@ export default async (S, run) => {
   step(`click ${form}.Style`); step('wait 0.2');
   step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
 
-  // Another key: my title goes away, the suggestion is in the field's history
+  // Another key: my title goes away, and the message asks for one
   step(`click ${key(14)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007`);
-  step(`expect ${form}.title == "+14 Temple of Sethraliss" and ${name}.Instructions:GetText():find("Up")`);
+  step(`expect ${form}.Message:GetText() == "Type a title that includes +14."`);
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
   step(`click ${form}.List`);
@@ -190,6 +272,29 @@ export default async (S, run) => {
   step('expect FLFG_KINDS:find("Ashveil=blueAsh;") and FLFG_KINDS:find("Lumira=blue;") and FLFG_KINDS:find("Sable=green;") and FLFG_KINDS:find("Grenn=%-;")');
   shot('3-applicants.png');
 
+  // My own listing: a friend leads it, and I am in it
+  step(`expect not ${group(5)}.data.isOwn`);
+  step('secure FLFG_DEMO.results[5].hasSelf = true FLFG_DEMO.results[5].numGuildMates = 1 FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`click ${group(5)}`); step('wait 0.3');
+  step(`expect ${group(5)}.data.isOwn and ${group(5)}.Age:GetText() == "You" and ${group(5)}.data.friends == 1 and not ${group(5)}.Details.SignUp:IsShown()`);
+  step(`expect ${group(5)}.Details.Members[1].Friend.tooltip == "Mae" and not ${group(5)}.Details.Members[1].Friend.Light:IsShown()`);
+  step(`expect ${group(5)}.Details.Members[2].Friend.tooltip == "You" and select(3, ${group(5)}.Details.Members[2].Friend.Icon:GetVertexColor()) > 0.9 and not ${group(5)}.Details.OtherFriends:IsShown()`);
+  step(`hover ${group(5)}.Details.Members[2].Friend`); step('wait 0.2');
+  step('expect GameTooltipTextLeft1:GetText() == "You" and GameTooltip:NumLines() == 1');
+  step(`shot ${path.join(shots, '3b-own-listing.png')}`);
+  for (const frame of ['Details.Members[2].NameHover', 'Slots[3]']) {
+    step('move 1800 700'); step('wait 0.1');
+    step(`hover ${group(5)}.${frame}`); step('wait 0.4');
+    step('expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText() == "You" and GameTooltip:NumLines() == 1');
+  }
+  step(`hover ${group(5)}.Details.Members[1].Friend`); step('wait 0.4');
+  step('expect GameTooltipTextLeft1:GetText():find("Maeve%-Illidan") and GameTooltipTextLeft3:GetText():find("Mae#5566") and true');
+  // Also found by its leader, when the game does not say that I am in it
+  step('secure FLFG_DEMO.results[5].hasSelf = false FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function(unit) return unit == "party1" end FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`expect ${group(5)}.data.isOwn`);
+  step('secure UnitIsGroupLeader = FLFG_IS_LEADER FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`click ${group(1)}`); step('wait 0.3');
+
   // Bring the druid as DPS, then invite
   step(`click ${applicant(1)}.Members[1].Others[2]`);
   step('wait 0.3');
@@ -218,18 +323,12 @@ export default async (S, run) => {
   shot('6-filters-bottom.png');
   step(`lua FuriedLFGSplitPane.Filters.Scroll:SetVerticalScroll(0)`);
 
-  // Presets: type the range, Enter searches and sends the advanced filter
-  step(`click ${F}.Push`);
-  step('wait 0.3');
-  visible(`${NS}.Search.Hint`);
-  step(`expect ${F}.Push.range == "12-14"`);
-  shot('7-preset.png');
+  // Enter in the search box searches and sends the advanced filter
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('expect not LFGListFrame.SearchPanel.SearchBox:HasFocus()');
   step('click LFGListFrame.SearchPanel.SearchBox'); step('type 12-14'); step('key ENTER'); step('wait 1');
   step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1');
   step('expect FLFG_DEMO.searchArgs[6] and FLFG_DEMO.searchArgs[6].minimumRating > 0');
-  step(`expect not ${NS}.Search.Hint:IsShown()`);
 
   // Combat, tab change, delist, leaving
   step(`click ${NS}.ApplicantTab`);

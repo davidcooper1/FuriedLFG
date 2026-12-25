@@ -10,9 +10,6 @@ local Data = ns.Data
 local Filters = {}
 ns.Filters = Filters
 
--- Key range of the preset being typed into the search box, for example "10-14".
-Filters.pendingSearch = nil
-
 Filters.SORTS = {
 	{ key = "age", label = "Newest" },
 	{ key = "rating", label = "Rating" },
