@@ -30,6 +30,7 @@ UI.ROLE_ATLAS = {
 UI.FRIEND_TINT = {
 	guild = { 0.25, 1, 0.25 },
 	community = { 1, 0.85, 0.1 },
+	self = { 1, 1, 1 },
 }
 UI.ROLE_NAME = { TANK = TANK, HEALER = HEALER, DAMAGER = DAMAGER }
 

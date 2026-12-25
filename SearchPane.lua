@@ -68,6 +68,9 @@ local STATUS_TEXT = {
 }
 
 function SearchPane.GetStatusText(result)
+	if result.isOwn then
+		return "You", "white"
+	end
 	if result.isDelisted then
 		return "Delisted", "muted"
 	end
@@ -320,7 +323,7 @@ local function UpdateDetails(row, result)
 	details.Requirement:ClearAllPoints()
 	if status then
 		details.Requirement:SetPoint("BOTTOMLEFT", 46, 13)
-		details.Requirement:SetText(status)
+		details.Requirement:SetText(result.isOwn and "This is your group." or status)
 		details.Requirement:SetTextColor(UI.Color(color))
 	else
 		details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)

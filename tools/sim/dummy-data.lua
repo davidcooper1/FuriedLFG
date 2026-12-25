@@ -177,6 +177,9 @@ results[3].members[3].name = "Vexley"
 results[3].members[4].name = "Dornan"
 -- Group 1 has a stranger with the name of a friend, and no friends.
 results[1].members[3].name = "Ashveil"
+-- Group 5 is the player's own once it is listed, led by a friend that the game does not flag.
+results[5].members[2].name = "Furied"
+results[5].leaderName = "Maeve-Illidan"
 -- Only the leader's own field has a realm.
 results[1].leaderName = "Brannoch-Illidan"
 demo.results = results
@@ -216,7 +219,7 @@ local SOCIAL = {
 	["Party-20"] = { { "GUID-Tindle" }, { "lfg" } },
 	["Party-21"] = { { "GUID-Tindle" }, { "lfglist", 99 } },
 }
-local PEOPLE = { ["GUID-Vexira"] = { "Vexira", "DEMONHUNTER" }, ["GUID-Tindle"] = { "Tindle", "DRUID" } }
+local PEOPLE = { [UnitGUID("player")] = { "Furied", "MONK" }, ["Player-60-0ABCDF10"] = { "Maeve", "PRIEST", "Illidan" }, ["GUID-Vexira"] = { "Vexira", "DEMONHUNTER" }, ["GUID-Tindle"] = { "Tindle", "DRUID" } }
 function C_SocialQueue.GetAllGroups()
 	return demo.quickJoin and { "Party-20", "Party-21", "Party-6", "Party-4" } or {}
 end
@@ -231,11 +234,12 @@ end
 local GetPlayerInfo = GetPlayerInfoByGUID
 function GetPlayerInfoByGUID(guid)
 	local person = PEOPLE[guid]
-	if person then return person[2], person[2], "Human", "Human", 2, person[1], "" end
+	if person then return person[2], person[2], "Human", "Human", 2, person[1], person[3] or "" end
 	return GetPlayerInfo(guid)
 end
 function C_BattleNet.GetAccountInfoByGUID(guid)
-	return guid == "GUID-Vexira" and { accountName = "Vex", battleTag = "Vex#3344" } or nil
+	return guid == "GUID-Vexira" and { accountName = "Vex", battleTag = "Vex#3344" }
+		or guid == "Player-60-0ABCDF10" and { accountName = "Mae", battleTag = "Mae#5566" } or nil
 end
 function IsGuildMember(guid) return guid == "GUID-Tindle" end
 function BNGetNumFriends() return 2, 2, 0, 0 end

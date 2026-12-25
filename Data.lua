@@ -196,6 +196,7 @@ local function ReadResult(resultID)
 		requiredRating = info.requiredDungeonScore or 0,
 		requiredItemLevel = info.requiredItemLevel or 0,
 		partyGUID = info.partyGUID,
+		hasSelf = info.hasSelf,
 		age = info.age or 0,
 		listedAt = GetTime() - (info.age or 0),
 		numMembers = info.numMembers,
@@ -230,7 +231,8 @@ local function GetResult(resultID)
 	end
 	if result then
 		result.friends = result.flaggedFriends
-		result.quickJoin = nil
+		result.quickJoin = nil -- people the player knows in it, by GUID
+		result.isOwn = false
 		result.age = GetTime() - result.listedAt
 	end
 	return result, problem
@@ -248,7 +250,7 @@ local function AddQuickJoin(results)
 	local found, unflagged = 0, 0
 	for _, result in ipairs(results) do
 		local group = byID[result.id] or byParty[result.partyGUID or ""]
-		if group then
+		if group and not result.isOwn then
 			found = found + 1
 			unflagged = unflagged + (result.friends == 0 and group.numFriends > 0 and 1 or 0)
 			result.quickJoin = group.people
@@ -257,6 +259,23 @@ local function AddQuickJoin(results)
 	end
 	if isNew then
 		ns.Log(("Quick Join: %d premade groups, %d in the results, %d of them not flagged by the game"):format(#groups, found, unflagged))
+	end
+end
+
+-- Marks the listing that the player is in.
+local function MarkOwnGroup(results)
+	if not C_LFGList.HasActiveEntryInfo() then
+		return
+	end
+	local ownLeader = ns.Friends.GetOwnLeader()
+	for _, result in ipairs(results) do
+		if result.hasSelf or ownLeader and ns.Friends.IsSameLeader(result.leaderName, ownLeader) then
+			local people, numFriends = ns.Friends.GetOwnGroup()
+			result.isOwn = true
+			result.quickJoin = people
+			result.friends = math.max(result.friends, numFriends)
+			return
+		end
 	end
 end
 
@@ -278,6 +297,7 @@ function Data.GetResults()
 			tinsert(results, result)
 		end
 	end
+	MarkOwnGroup(results)
 	AddQuickJoin(results)
 	return results
 end

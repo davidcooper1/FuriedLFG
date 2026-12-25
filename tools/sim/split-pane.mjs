@@ -250,6 +250,21 @@ export default async (S, run) => {
   step('expect FLFG_KINDS:find("Ashveil=blueAsh;") and FLFG_KINDS:find("Lumira=blue;") and FLFG_KINDS:find("Sable=green;") and FLFG_KINDS:find("Grenn=%-;")');
   shot('3-applicants.png');
 
+  // My own listing: a friend leads it, and I am in it
+  step(`expect not ${group(5)}.data.isOwn`);
+  step('secure FLFG_DEMO.results[5].hasSelf = true FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`click ${group(5)}`); step('wait 0.3');
+  step(`expect ${group(5)}.data.isOwn and ${group(5)}.Age:GetText() == "You" and ${group(5)}.data.friends == 1 and not ${group(5)}.Details.SignUp:IsShown()`);
+  step(`expect ${group(5)}.Details.Members[1].Friend.tooltip == "Mae" and not ${group(5)}.Details.Members[1].Friend.Light:IsShown()`);
+  step(`expect ${group(5)}.Details.Members[2].Friend.tooltip == "You" and select(3, ${group(5)}.Details.Members[2].Friend.Icon:GetVertexColor()) > 0.9 and not ${group(5)}.Details.OtherFriends:IsShown()`);
+  step(`hover ${group(5)}.Details.Members[2].Friend`); step('wait 0.2');
+  step(`shot ${path.join(shots, '3b-own-listing.png')}`);
+  // Also found by its leader, when the game does not say that I am in it
+  step('secure FLFG_DEMO.results[5].hasSelf = false FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function(unit) return unit == "party1" end FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`expect ${group(5)}.data.isOwn`);
+  step('secure UnitIsGroupLeader = FLFG_IS_LEADER FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'); step('wait 0.3');
+  step(`click ${group(1)}`); step('wait 0.3');
+
   // Bring the druid as DPS, then invite
   step(`click ${applicant(1)}.Members[1].Others[2]`);
   step('wait 0.3');

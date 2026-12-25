@@ -94,7 +94,8 @@ end
 
 local quickJoinGroups, quickJoinReadAt
 
--- How the player knows someone, in the order of Blizzard's Quick Join list.
+-- How the player knows someone, in the order of Blizzard's Quick Join list. The
+-- kind is nil for a stranger.
 local function ReadPerson(guid, clubID)
 	local _, class, _, _, _, name, realm = GetPlayerInfoByGUID(guid)
 	-- No realm means the player's own.
@@ -110,7 +111,7 @@ local function ReadPerson(guid, clubID)
 	elseif clubID then
 		person.kind = "community"
 	end
-	return person.kind and person
+	return person
 end
 
 function Friends.ForgetQuickJoin()
@@ -135,7 +136,7 @@ function Friends.GetQuickJoinGroups()
 			local group = { id = id, partyGUID = partyGUID, people = {}, numFriends = 0 }
 			for _, member in ipairs(C_SocialQueue.GetGroupMembers(partyGUID) or {}) do
 				local person = member.guid ~= UnitGUID("player") and ReadPerson(member.guid, member.clubId)
-				if person then
+				if person and person.kind then
 					tinsert(group.people, person)
 					group.numFriends = group.numFriends + (person.kind ~= "community" and 1 or 0)
 				end
@@ -144,6 +145,44 @@ function Friends.GetQuickJoinGroups()
 		end
 	end
 	return quickJoinGroups, true
+end
+
+-- Own group -----------------------------------------------------------------
+
+-- The members of the player's own group by GUID, in the same form, and the
+-- number of friends. The game does not flag friends in the own listing.
+function Friends.GetOwnGroup()
+	local people, numFriends = {}, 0
+	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
+		local guid = UnitGUID(index == 0 and "player" or "party" .. index)
+		if guid and not Data.IsSecret(guid) then
+			local person = ReadPerson(guid)
+			if index == 0 then
+				person.kind = "self"
+			elseif person.kind then
+				numFriends = numFriends + 1
+			end
+			tinsert(people, person)
+		end
+	end
+	return people, numFriends
+end
+
+-- "Name-Realm" of the leader of the player's group, or nil.
+function Friends.GetOwnLeader()
+	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
+		local unit = index == 0 and "player" or "party" .. index
+		if not IsInGroup(LE_PARTY_CATEGORY_HOME) or UnitIsGroupLeader(unit, LE_PARTY_CATEGORY_HOME) then
+			local guid = UnitGUID(unit)
+			return guid and not Data.IsSecret(guid) and ReadPerson(guid).full or nil
+		end
+	end
+end
+
+-- Whether a listing's leader is that player.
+function Friends.IsSameLeader(leaderName, ownLeader)
+	local short, full = Split(leaderName, GetNormalizedRealmName())
+	return short ~= nil and full == ownLeader
 end
 
 -- Guild and communities -----------------------------------------------------
@@ -317,7 +356,16 @@ function Friends.Read(result)
 			local exact = timesUsed[short] > 1
 			local person = Find(people, short, full, member.class, exact)
 			local account = not person and Find(bnet, short, full, member.class, exact)
-			if person then
+			if person and not person.kind then
+				-- A stranger in the own group, unless a community has them
+				member.fullName = person.full
+				if IsInCommunity(short, person.full, member.class) then
+					member.friend = { kind = "community" }
+				end
+			elseif person and person.kind == "self" then
+				member.fullName = person.full
+				member.friend = { kind = "self", tooltip = "You" }
+			elseif person then
 				person.isMatched = true
 				member.fullName = person.full
 				member.friend = { kind = person.kind, tooltip = person.kind == "bnet" and person.name or nil }
@@ -346,7 +394,7 @@ function Friends.Read(result)
 					or isInGuild and FindFullName(short, member.class, true)
 					or FindFullName(short, member.class, false)
 			end
-			if member.friend and member.friend.kind ~= "community" then
+			if member.friend and member.friend.kind ~= "community" and member.friend.kind ~= "self" then
 				matchedNames[short] = true
 			end
 		end
@@ -373,7 +421,7 @@ function Friends.Read(result)
 		else
 			isListed = person.short and (character[person.short] or guild[person.short])
 		end
-		if not person.isMatched and not isListed and person.name then
+		if COLORS[person.kind or ""] and not person.isMatched and not isListed and person.name then
 			tinsert(others, COLORS[person.kind]:WrapTextInColorCode(person.name))
 		end
 		person.isMatched = nil
@@ -428,7 +476,7 @@ function Friends.PrintNames(result)
 	ns.Debug("character friends:", QuoteAll(lists.character))
 	ns.Debug("guild members:", QuoteAll(lists.guild))
 	for _, person in ipairs(result.quickJoin or {}) do
-		ns.Debug("Quick Join knows:", Quote(person.full or person.short), "as", person.kind)
+		ns.Debug(result.isOwn and "own group:" or "Quick Join knows:", Quote(person.full or person.short), "as", person.kind or "no friend")
 	end
 end
 
