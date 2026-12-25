@@ -257,6 +257,32 @@ local function OpenMenu(resultID)
 	LFGListSearchEntry_CreateContextMenu(menuOwner)
 end
 
+-- What the leader wrote about the group.
+local function ShowDescription(row)
+	local comment = row.data and row.data.comment
+	if comment and not Data.IsSecret(comment) and comment ~= "" then
+		GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+		GameTooltip:SetText(comment, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	elseif GameTooltip:IsOwned(row) then
+		GameTooltip:Hide()
+	end
+end
+
+-- The symbol of the leader's faction, if it is not mine.
+local FACTION_ATLAS = { Horde = "HordeSymbol", Alliance = "AllianceSymbol" }
+local function SetFaction(row, faction)
+	local own = UnitFactionGroup("player")
+	local atlas = FACTION_ATLAS[own] and faction ~= own and FACTION_ATLAS[faction]
+	row.Faction:SetShown(atlas and true or false)
+	if atlas then
+		row.Faction:SetAtlas(atlas)
+	end
+	for _, text in ipairs({ row.Title, row.Sub }) do
+		text:SetPoint("RIGHT", row.Slots[1], "LEFT", atlas and -26 or -8, 0)
+	end
+end
+
 local function CreateRow(row)
 	UI.RowSkin(row, true)
 	row.Art = UI.DungeonIcon(row, 34)
@@ -277,6 +303,10 @@ local function CreateRow(row)
 		row.Slots[index] = slot
 	end
 
+	row.Faction = row:CreateTexture(nil, "ARTWORK")
+	row.Faction:SetSize(16, 16)
+	row.Faction:SetPoint("RIGHT", row.Slots[1], "LEFT", -4, 0)
+
 	row.Title = UI.Text(row, "GameFontNormal")
 	row.Title:SetPoint("TOPLEFT", 46, -6)
 	row.Title:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
@@ -284,6 +314,8 @@ local function CreateRow(row)
 	row.Sub:SetPoint("TOPLEFT", 46, -23)
 	row.Sub:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
 
+	row:HookScript("OnEnter", ShowDescription)
+	row:HookScript("OnLeave", GameTooltip_Hide)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
@@ -411,6 +443,10 @@ local function UpdateRow(row, result)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
 	SearchPane.SetSlots(row.Slots, result.members)
+	SetFaction(row, result.faction)
+	if GameTooltip:IsOwned(row) then
+		ShowDescription(row)
+	end
 	for _, slot in ipairs(row.Slots) do
 		SetTooltipMember(slot, slot.member, result)
 	end

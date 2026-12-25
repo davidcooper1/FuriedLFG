@@ -68,10 +68,11 @@ for index, group in ipairs(GROUPS) do
 		})
 	end
 	results[index] = {
-		searchResultID = index, name = group[1], comment = "", leaderName = LEADERS[index], activityIDs = { 1000 + group[2] },
+		searchResultID = index, name = group[1], comment = index == 2 and "Bring a kick and a battle res. Voice is optional, vault run first, then maybe another one." or "", leaderName = LEADERS[index], activityIDs = { 1000 + group[2] },
 		leaderOverallDungeonScore = group[3], age = group[4], generalPlaystyle = group[5], requiredDungeonScore = group[6],
 		requiredItemLevel = 0, numBNetFriends = group[7], numCharFriends = 0, numGuildMates = 0, numMembers = #members,
-		isDelisted = false, isWarMode = false, autoAccept = false, partyGUID = "Party-" .. index, crossFactionListing = false,
+		isDelisted = false, isWarMode = false, autoAccept = false, partyGUID = "Party-" .. index, crossFactionListing = true,
+		leaderFactionGroup = index % 4 == 2 and 0 or 1,
 		voiceChat = "", members = members, leaderPvpRatingInfo = {}, leaderDungeonScoreInfo = {},
 	}
 end

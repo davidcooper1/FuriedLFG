@@ -186,8 +186,9 @@ local function ReadResult(resultID)
 	return {
 		id = resultID,
 		title = info.name,
-		comment = info.comment,
+		comment = info.censored and CENSORED_LFG_COMMENT or info.comment,
 		leaderName = info.leaderName,
+		faction = PLAYER_FACTION_GROUP[info.leaderFactionGroup], -- "Horde" or "Alliance"
 		activity = activity,
 		activityName = activityID and C_LFGList.GetActivityFullName(activityID, nil, info.isWarMode) or "",
 		groupID = activity and activity.groupFinderActivityGroupID,
