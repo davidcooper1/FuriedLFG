@@ -86,7 +86,7 @@ local function BorrowWidgets()
 		list:SetPoint("TOPRIGHT", searchPanel.SearchBox, "BOTTOMRIGHT", -4, 0)
 	end)
 	Borrow(searchPanel.BackButton, 20, function(button)
-		button:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 4)
+		button:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 4)
 		button:SetWidth(80)
 	end)
 

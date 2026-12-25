@@ -30,26 +30,26 @@ local function GetFields()
 	return creation.Name, creation.Description
 end
 
-local function SetMessage(text, color)
-	form.Message:SetText(text)
-	form.Message:SetTextColor(UI.Color(color or "muted"))
+local function ShowError(text)
+	UIErrorsFrame:AddExternalErrorMessage(text)
 end
 
--- What is wrong or still to do, before the player presses List Group.
-local function UpdateMessage()
+-- What is wrong or still to do before the player presses List Group, or nil.
+local function GetHint()
 	local key = form.key
+	if not key then
+		return nil
+	end
 	local problem = Keys.GetProblem(key)
 	local title = GetFields():GetText()
-	if not key.dungeonName then
-		SetMessage("Select a dungeon, or one of the keys below.")
-	elseif problem then
-		SetMessage(problem, "warning")
+	if problem then
+		return problem
+	elseif not playstyle then
+		return GROUP_FINDER_PLAYSTYLE_REQUIRED
 	elseif title == "" then
-		SetMessage(key.level and ("Type a title that includes +%d."):format(key.level) or "Type a title.")
+		return key.level and ("Type a title that includes +%d."):format(key.level) or "Type a title."
 	elseif key.level and not title:find("%f[%d]" .. key.level .. "%f[%D]") then
-		SetMessage(("This key is +%d. Check the title."):format(key.level), "warning")
-	else
-		SetMessage("Edit sets the other requirements later.")
+		return ("This key is +%d. Check the title."):format(key.level)
 	end
 end
 
@@ -59,7 +59,7 @@ local function CreateListing()
 		problem = GROUP_FINDER_PLAYSTYLE_REQUIRED
 	end
 	if problem then
-		SetMessage(problem, "warning")
+		ShowError(problem)
 		return
 	end
 	local category = C_LFGList.GetLfgCategoryInfo(GROUP_FINDER_CATEGORY_ID_DUNGEONS)
@@ -71,9 +71,8 @@ local function CreateListing()
 	})
 	if created then
 		form.List:Disable()
-		SetMessage(LFG_LIST_CREATING_ENTRY)
 	else
-		SetMessage(LFG_LIST_MUST_HAVE_NAME, "warning")
+		ShowError(LFG_LIST_MUST_HAVE_NAME)
 	end
 end
 
@@ -117,7 +116,6 @@ function KeyForm.Select(key, keepTitle)
 		name:UpdateEnabledState()
 		description:UpdateEnabledState()
 	end
-	UpdateMessage()
 	ns.Time("the key page", ns.UpdateFirstTab)
 end
 
@@ -158,7 +156,7 @@ end
 function KeyForm.OnFailed()
 	if form.key then
 		form.List:Enable()
-		SetMessage("The game did not accept this listing.", "warning")
+		ShowError("The game did not accept this listing.")
 	end
 end
 
@@ -172,7 +170,7 @@ function KeyForm.Create(parent)
 	form = CreateFrame("Frame", nil, parent)
 	KeyForm.frame = form
 	form:Hide()
-	form:SetHeight(186)
+	form:SetHeight(168)
 	UI.RowSkin(form)
 
 	form.Back = UI.ActionButton(form, BACK, 70, function()
@@ -228,14 +226,11 @@ function KeyForm.Create(parent)
 
 	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
 	form.List:SetPoint("TOPRIGHT", -6, -5)
-	form.Message = UI.Text(form, "GameFontHighlightSmall", "muted")
-	form.Message:SetPoint("BOTTOMLEFT", 8, 7)
-	form.Message:SetPoint("RIGHT", -8, 0)
+	UI.Tooltip(form.List, GetHint)
 
 	GetFields():HookScript("OnTextChanged", function(_, userInput)
 		if form.key then
 			titleEdited = titleEdited or userInput
-			UpdateMessage()
 		end
 	end)
 	return form

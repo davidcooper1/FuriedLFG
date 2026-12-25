@@ -192,6 +192,8 @@ export default async (S, run) => {
     end
   end`);
 
+  secure('hooksecurefunc(UIErrorsFrame, "AddExternalErrorMessage", function(_, text) FLFG_ERROR = text end)');
+  const hint = text => { step(`hover ${form}.List`); step('wait 0.2'); step(`expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText():find(${text}, 1, true) and true`); step('move 5 5'); };
   // Opens on my own key, with the title from the game
   step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
   step(`expect ${NS}.ApplicantTab:GetText() == "List a key"`);
@@ -201,18 +203,18 @@ export default async (S, run) => {
   step(`expect ${key(13)}.Selected:IsShown() and not ${key(14)}.Selected:IsShown()`);
   shot('8-list-own-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
+  step(`expect FLFG_ERROR == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
   step(`click ${form}.Style`); step('wait 0.2');
   step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
 
   // Another key: my title goes away, and the message asks for one
   step(`click ${key(14)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007`);
-  step(`expect ${form}.Message:GetText() == "Type a title that includes +14."`);
+  hint('"Type a title that includes +14."');
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == LFG_LIST_MUST_HAVE_NAME`);
+  step(`expect FLFG_ERROR == LFG_LIST_MUST_HAVE_NAME`);
   step(`click ${name}`); step('type +14 ToS, vault run');
   step(`click ${description}`); step('type Relaxed run, bring a kick');
   step('wait 0.2');
@@ -221,7 +223,7 @@ export default async (S, run) => {
   // Changing the key keeps what was typed, and warns about the level
   step(`click ${key(12)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "+14 ToS, vault run" and ${description}:GetText() == "Relaxed run, bring a kick"`);
-  step(`expect ${form}.Message:GetText():find("Check the title")`);
+  hint('"Check the title"');
 
   // Any dungeon from the menu
   step(`click ${form}.Dungeon`); step('wait 0.2');
@@ -245,7 +247,7 @@ export default async (S, run) => {
   step('move 1800 700'); step('wait 0.1');
   shot('11-no-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == "Select a dungeon first."`);
+  step(`expect FLFG_ERROR == "Select a dungeon first."`);
   step(`click ${form}.Back`); step('wait 0.3');
   step('secure C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = FLFG_OWNED');
 
@@ -274,7 +276,7 @@ export default async (S, run) => {
   // Without the lead, the page says so
   step('secure FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function() return false end');
   step(`click ${key(13)}`); step('wait 0.2');
-  step(`expect ${form}.Message:GetText() == LFG_LIST_NOT_LEADER`);
+  hint('LFG_LIST_NOT_LEADER');
   step('secure UnitIsGroupLeader = FLFG_IS_LEADER');
   // Blizzard's form is behind the page, with its own fields back
   step(`click ${form}.NotKey`); step('wait 0.3');

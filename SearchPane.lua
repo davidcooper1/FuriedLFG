@@ -541,8 +541,8 @@ function SearchPane.Create(parent)
 		end
 	end)
 
-	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted")
-	pane.Footer:SetPoint("BOTTOMLEFT", 10, 8)
+	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted", "RIGHT")
+	pane.Footer:SetPoint("BOTTOMRIGHT", -10, 8)
 	pane.Footer:SetText("The game returns up to 100 groups per search.")
 
 	pane.List = UI.List(pane, { extent = GetExtent, create = CreateRow, update = UpdateRow })
