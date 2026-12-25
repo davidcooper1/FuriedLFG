@@ -186,6 +186,8 @@ demo.results = results
 function L.GetSearchResultFriends(id)
 	if id == 2 then return { "Sylwen#1234" }, {}, {} end
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
+	-- The game lists the player as one of the guild members in the own group.
+	if id == 5 then return {}, {}, { "Furied" } end
 	return {}, {}, {}
 end
 -- Raider.IO: Ashveil is on one realm, Brannoch and Dornan on two, Maeve on none. Notes every

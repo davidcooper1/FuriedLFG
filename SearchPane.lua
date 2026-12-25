@@ -130,6 +130,11 @@ local function ShowMemberTooltip(owner)
 	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
 	local fullName = GetFullName(result, member)
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	if member.friend and member.friend.kind == "self" then
+		GameTooltip:SetText(member.friend.tooltip)
+		GameTooltip:Show()
+		return
+	end
 	if not fullName or Data.IsSecret(fullName) then
 		-- The game does not name every player.
 		GameTooltip:SetText(Data.ClassColor(member.class, spec))
@@ -221,10 +226,9 @@ local function CreateDetails(row)
 		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 24, 0)
 		line.Name:SetPoint("RIGHT")
 		line.NameHover = CreateFrame("Frame", nil, line)
-		line.NameHover:SetPoint("LEFT", line.Name)
 		line.NameHover:SetHeight(MEMBER_HEIGHT)
 		AddMemberTooltip(line.NameHover, row)
-		-- In front of the names
+		-- In front of the names, and part of their tooltip area
 		line.Friend = UI.FriendIcon(line)
 		line.Friend:SetPoint("LEFT", line.Name, "LEFT", -19, 0)
 		details.Members[index] = line
@@ -323,7 +327,10 @@ local function UpdateDetails(row, result)
 			end
 			line.Name:SetText(table.concat(parts, "  "))
 			line.Friend:SetFriend(member.friend)
-			line.NameHover:SetWidth(math.max(1, math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth())))
+			line.Friend:SetMouseMotionEnabled(false)
+			local iconWidth = member.friend and 19 or 0
+			line.NameHover:SetPoint("LEFT", line.Name, "LEFT", -iconWidth, 0)
+			line.NameHover:SetWidth(math.max(1, iconWidth + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth())))
 			SetTooltipMember(line.NameHover, name and member or nil, result)
 		end
 	end

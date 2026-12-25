@@ -273,7 +273,7 @@ local function MarkOwnGroup(results)
 			local people, numFriends = ns.Friends.GetOwnGroup()
 			result.isOwn = true
 			result.quickJoin = people
-			result.friends = math.max(result.friends, numFriends)
+			result.friends = numFriends -- the game counts the player as a guild member
 			return
 		end
 	end

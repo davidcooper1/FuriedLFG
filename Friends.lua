@@ -355,8 +355,10 @@ end
 -- The first match counts: Battle.net, character friend, guild, community. Only
 -- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
-	-- Only groups that the game says have friends are searched for them.
-	local lists = result.flaggedFriends > 0 and GetLists(result) or { bnet = {}, character = {}, guild = {} }
+	-- Only groups that the game says have friends are searched for them. The own
+	-- group is read from the party, and the game's list of guild members in it has
+	-- the player too.
+	local lists = result.flaggedFriends > 0 and not result.isOwn and GetLists(result) or { bnet = {}, character = {}, guild = {} }
 	local bnet = #lists.bnet > 0 and GetBNetCharacters() or {}
 	local character, guild = GetCharacters(lists.character), GetCharacters(lists.guild)
 
