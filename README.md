@@ -2,7 +2,7 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.6.3)
+## Current state (v0.6.4)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
@@ -20,7 +20,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 ## Commands
 
 - `/flfg`: show the version and the list of commands.
-- `/flfg debug`: toggle debug output in chat (saved).
+- `/flfg debug`: toggle debug output in chat (saved). While it is on, the output and frames slower than 0.1 seconds are also kept in `FuriedLFGDB.log`, which the game writes on `/reload`. Turning it on starts a new log.
 
 ## Files
 

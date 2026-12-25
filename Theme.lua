@@ -276,6 +276,10 @@ end
 
 -- A virtualised list with rows of varying height.
 -- options: extent(data) -> height, create(row), update(row, data)
+--
+-- The elements of the list are places, whose data changes. So a redraw keeps
+-- the row frames that are there, where a new data provider would make
+-- the scroll box take down and set up all of them.
 function UI.List(parent, options)
 	local list = CreateFrame("Frame", nil, parent)
 	list.ScrollBox = CreateFrame("Frame", nil, list, "WowScrollBoxList")
@@ -288,25 +292,51 @@ function UI.List(parent, options)
 
 	local view = CreateScrollBoxListLinearView()
 	view:SetPadding(0, 0, 0, 0, 3)
-	view:SetElementExtentCalculator(function(_, data)
-		return options.extent(data)
+	view:SetElementExtentCalculator(function(_, place)
+		return options.extent(place.data)
 	end)
-	view:SetElementInitializer("Button", function(row, data)
+	view:SetElementInitializer("Button", function(row, place)
 		if not row.created then
 			row.created = true
 			options.create(row)
 		end
-		row.data = data
-		options.update(row, data)
+		row.data = place.data
+		options.update(row, place.data)
 	end)
 	ScrollUtil.InitScrollBoxListWithScrollBar(list.ScrollBox, list.ScrollBar, view)
 
+	local provider = CreateDataProvider()
+	list.ScrollBox:SetDataProvider(provider)
+	local shown = {}
+
 	function list:SetRows(rows)
-		local provider = CreateDataProvider()
-		for _, data in ipairs(rows) do
-			provider:Insert(data)
+		local size = provider:GetSize()
+		-- Rows for places that are new or come into view are set up by the scroll
+		-- box; the ones already there are updated here.
+		for _, row in ipairs(self.ScrollBox:GetFrames()) do
+			shown[row] = true
 		end
-		self.ScrollBox:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
+		provider:RemoveIndexRange(#rows + 1, size)
+		for index = 1, math.min(size, #rows) do
+			provider:Find(index).data = rows[index]
+		end
+		self.ScrollBox:ForEachFrame(function(row, place)
+			if shown[row] then
+				row.data = place.data
+				options.update(row, place.data)
+				row:SetHeight(options.extent(place.data))
+			end
+		end)
+		wipe(shown)
+		local added = {}
+		for index = size + 1, #rows do
+			tinsert(added, { data = rows[index] })
+		end
+		if #added > 0 then
+			provider:InsertTable(added) -- lays out the list
+		else
+			self.ScrollBox:FullUpdate(ScrollBoxConstants.UpdateImmediately)
+		end
 	end
 	return list
 end

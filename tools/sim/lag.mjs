@@ -77,6 +77,10 @@ export default async (S, run) => {
   step('wait 31'); // friends are read again
   measure('expand one with friends', () => step('click FLFG_ROW(3)'), 200);
   measure('collapse it', () => step('click FLFG_ROW(3)'), 60);
+  // Many clicks on one group: the row frames stay, none are set up again
+  secure(`FLFG_ACQUIRED = 0 ${NS}.Search.List.ScrollBox:RegisterCallback(ScrollBoxListMixin.Event.OnAcquiredFrame, function() FLFG_ACQUIRED = FLFG_ACQUIRED + 1 end, {})`);
+  measure('30 clicks on a group', () => { for (let i = 0; i < 30; i++) step('click FLFG_ROW(3)'); }, 60);
+  secure('FLFG_REPORT(FLFG_ACQUIRED .. " rows came into view")');
   measure('open List a key', () => step(`click ${NS}.Applicants.ListKey`), 60);
   measure('back', () => step(`click ${NS}.Applicants.KeyForm.Back`), 60);
   measure('one group changes', () => secure('FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 5)'), 60);

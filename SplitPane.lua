@@ -255,11 +255,11 @@ local function RefreshSoon(all)
 			local everything = waitingForAll
 			waiting, waitingForAll = false, false
 			if everything then
-				Evaluate()
+				ns.Measure(Evaluate)
 			elseif active then
-				SearchPane.Update()
+				ns.Measure(SearchPane.Update)
 				if FilterPane.frame:IsShown() then
-					FilterPane.Update()
+					ns.Measure(FilterPane.Update)
 				end
 			end
 		end)
@@ -285,6 +285,7 @@ end
 local function CreateSplit()
 	split = CreateFrame("Frame", "FuriedLFGSplitPane", LFGListFrame)
 	split:Hide()
+	split:SetScript("OnUpdate", function(_, elapsed) ns.WatchFrame(elapsed) end)
 	split:EnableMouse(true)
 	-- A little larger than the panes, to cover the buttons that Blizzard's
 	-- panels have on their outer edge.
@@ -383,6 +384,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if not active then
 		return
 	end
+	ns.CountUpdate()
 	if event == "LFG_LIST_ENTRY_CREATION_FAILED" then
 		KeyForm.OnFailed()
 	end

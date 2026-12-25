@@ -14,7 +14,7 @@ local Friends = {}
 ns.Friends = Friends
 
 local BNET_LIFETIME = 30 -- seconds before friends are read again
-local COMMUNITY_LIFETIME = 1800
+local COMMUNITY_TIMEOUT = 10 -- seconds to wait for a member list
 local MEMBERS_PER_FRAME = 25 -- of a community
 
 -- Colours of the names on the line of unmatched friends
@@ -87,76 +87,75 @@ end
 
 -- Communities ---------------------------------------------------------------
 
-local communityMembers, communitiesReadAt = {}, nil
-local readNumber = 0
-local requested = {} -- communities whose member list was asked for
+local communityMembers = {} -- by community ID, then by name
+local queue -- communities still to read in this session
+local waitingFor -- community whose member list was asked for
 
--- Adds some of a community's members, those from position first on.
-local function ReadMembers(club, first, members)
-	for index = first, math.min(first + MEMBERS_PER_FRAME - 1, #club.memberIDs) do
-		local info = C_Club.GetMemberInfo(club.clubId, club.memberIDs[index])
-		if info and not info.isSelf then
-			-- The game leaves out the realm for characters of the player's own.
-			local short, full = Split(info.name)
-			local class = info.classID and C_CreatureInfo.GetClassInfo(info.classID)
-			if short and class then
-				full = full or select(2, Split(short, GetNormalizedRealmName()))
-				Add(members, short, { full = full, class = class.classFile })
+-- Reads a few members per frame, because a community can have a thousand.
+local function ReadMembers(clubID)
+	local members = {}
+	communityMembers[clubID] = members
+	local memberIDs, first = C_Club.GetClubMembers(clubID) or {}, 1
+	local function ReadSome()
+		for index = first, math.min(first + MEMBERS_PER_FRAME - 1, #memberIDs) do
+			local info = C_Club.GetMemberInfo(clubID, memberIDs[index])
+			if info and not info.isSelf then
+				-- The game leaves out the realm for characters of the player's own.
+				local short, full = Split(info.name)
+				local class = info.classID and C_CreatureInfo.GetClassInfo(info.classID)
+				if short and class then
+					full = full or select(2, Split(short, GetNormalizedRealmName()))
+					Add(members, short, { full = full, class = class.classFile })
+				end
 			end
 		end
+		first = first + MEMBERS_PER_FRAME
+		if first <= #memberIDs then
+			C_Timer.After(0, function() ns.Measure(ReadSome) end)
+		else
+			ns.Log(("read a community of %d members"):format(#memberIDs))
+			ns.Refresh()
+			Friends.ReadNextCommunity()
+		end
 	end
+	ReadSome()
 end
 
--- Members of the player's character communities, by name. Reads a
--- few members per frame, because a community can have a thousand. The last
--- complete list is used until then. The game loads a member list on request.
-local function GetCommunityMembers()
-	if communitiesReadAt and GetTime() - communitiesReadAt < COMMUNITY_LIFETIME then
-		return communityMembers
+-- One community at a time, each once per session. The game loads a member list
+-- on request, which is a lot of data for a large community.
+function Friends.ReadNextCommunity()
+	local clubID = table.remove(queue)
+	if not clubID then
+		return
 	end
-	communitiesReadAt = GetTime()
-	local clubs, members = {}, {}
+	if C_Club.AreMembersReady(clubID) then
+		ReadMembers(clubID)
+		return
+	end
+	waitingFor = clubID
+	ns.Log("asked for the members of a community")
+	C_Club.FocusMembers(clubID)
+	C_Timer.After(COMMUNITY_TIMEOUT, function()
+		if waitingFor == clubID then
+			waitingFor = nil
+			Friends.ReadNextCommunity()
+		end
+	end)
+end
+
+-- Starts reading the player's character communities, so that they are there
+-- when a group is expanded.
+function Friends.Prepare()
+	if queue then
+		return
+	end
+	queue = {}
 	for _, club in ipairs(C_Club.GetSubscribedClubs() or {}) do
 		if club.clubType == Enum.ClubType.Character then
-			tinsert(clubs, club)
-			if not C_Club.AreMembersReady(club.clubId) then
-				requested[club.clubId] = true
-				C_Club.FocusMembers(club.clubId)
-			end
+			tinsert(queue, club.clubId)
 		end
 	end
-	readNumber = readNumber + 1
-	local number = readNumber
-	local club, first
-	local function ReadNext()
-		if number ~= readNumber then
-			return -- a newer read has started
-		end
-		if not club or first > #club.memberIDs then
-			club, first = table.remove(clubs), 1
-			if club then
-				club.memberIDs = C_Club.GetClubMembers(club.clubId) or {}
-			end
-		end
-		if club then
-			ReadMembers(club, first, members)
-			first = first + MEMBERS_PER_FRAME
-			C_Timer.After(0, ReadNext)
-		else
-			communityMembers = members
-			ns.Refresh()
-		end
-	end
-	if #clubs > 0 then
-		C_Timer.After(0, ReadNext)
-	end
-	return communityMembers
-end
-
--- Starts reading the communities, so that they are there when a group is
--- expanded.
-function Friends.Prepare()
-	GetCommunityMembers()
+	Friends.ReadNextCommunity()
 end
 
 -- Matching ------------------------------------------------------------------
@@ -185,9 +184,11 @@ end
 -- Name and class must fit, and the realm if it is known: the game does not say
 -- which groups have community members, so any stranger is compared.
 local function IsInCommunity(short, full, class)
-	for _, character in ipairs(GetCommunityMembers()[short] or {}) do
-		if character.class == class and (not full or character.full == full) then
-			return true
+	for _, members in pairs(communityMembers) do
+		for _, character in ipairs(members[short] or {}) do
+			if character.class == class and (not full or character.full == full) then
+				return true
+			end
 		end
 	end
 	return false
@@ -303,11 +304,8 @@ end
 local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("CLUB_MEMBERS_UPDATED")
 eventFrame:SetScript("OnEvent", function(_, _, clubID)
-	if requested[clubID] then
-		requested[clubID] = nil
-		communitiesReadAt = nil
-		if ns.IsSplitActive() then
-			Friends.Prepare() -- redraws when it is done
-		end
+	if clubID == waitingFor then
+		waitingFor = nil
+		ReadMembers(clubID)
 	end
 end)
