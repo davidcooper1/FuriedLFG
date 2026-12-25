@@ -41,7 +41,6 @@ end
 -- The dark marble box that Blizzard puts lists in.
 function UI.Inset(parent)
 	local inset = CreateFrame("Frame", nil, parent, "InsetFrameTemplate")
-	inset:SetFrameLevel(parent:GetFrameLevel() + 1)
 	return inset
 end
 
