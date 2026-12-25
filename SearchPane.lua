@@ -141,8 +141,9 @@ local function ShowMemberTooltip(owner)
 		GameTooltip:Show()
 		return
 	end
-	GameTooltip:SetText(Data.ClassColor(member.class, fullName))
-	GameTooltip:AddLine(member.isLeader and spec .. ", leader" or spec, 1, 1, 1)
+	local crown = member.isLeader and CreateAtlasMarkup("groupfinder-icon-leader", 14, 9) .. " " or ""
+	GameTooltip:SetText(crown .. Data.ClassColor(member.class, fullName))
+	GameTooltip:AddLine(spec, 1, 1, 1)
 	local description = member.friend and Friends.GetDescription(member.friend)
 	if description then
 		GameTooltip:AddLine(description)

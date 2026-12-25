@@ -96,7 +96,7 @@ export default async (S, run) => {
   const hover = (id, slot) => { step(`hover ${group(id)}.Slots[${slot}]`); step('wait 0.4'); step(`secure ${tip}`); };
   // The leader's realm is known, also when it is the player's own
   hover(1, 1);
-  step('expect FLFG_TIP:find("Brannoch%-Illidan") and FLFG_TIP:find("Protection Warrior, leader") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  step('expect FLFG_TIP:find("Brannoch%-Illidan") and FLFG_TIP:find("^|A:groupfinder%-icon%-leader") and FLFG_TIP:find("Protection Warrior;") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   step(`shot ${path.join(shots, '2e-raiderio.png')}`);
   hover(4, 3);
   step('expect FLFG_TIP:find("Tindle%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
@@ -104,10 +104,10 @@ export default async (S, run) => {
   hover(3, 3);
   step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   // and a line says how I know them
-  step('expect FLFG_TIP:find("Rogue;|cff%x+Guildmate|r;") and true');
+  step('expect FLFG_TIP:find("Rogue;|cff%x+Guildmate|r;") and not FLFG_TIP:find("icon%-leader")');
   step(`shot ${path.join(shots, '2f-guild-tooltip.png')}`);
   hover(3, 2);
-  step('expect FLFG_TIP:find("leader;|cff%x+Korr#1122|r;") and true');
+  step('expect FLFG_TIP:find("Evoker;|cff%x+Korr#1122|r;") and true');
   step(`shot ${path.join(shots, '2g-bnet-tooltip.png')}`);
   hover(3, 1);
   step('expect FLFG_TIP:find("|cff%x+WoW friend|r;") and true');
