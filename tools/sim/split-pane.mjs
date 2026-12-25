@@ -90,21 +90,18 @@ export default async (S, run) => {
   step('lua SlashCmdList.FURIEDLFG("debug")');
   step(`secure FLFG_SPEC = ${group(3)}.Details.Members[1].Spec FLFG_SPEC:SetText("Marksmanship Hunter")`);
   step('expect FLFG_SPEC:GetUnboundedStringWidth() <= FLFG_SPEC:GetWidth()');
-  // Quick Join: a group that the search left out, and a friend that the game did not flag
+  // Quick Join: friends in groups that the game did not flag
+  step(`expect ${group(4)}.data.friends == 0`);
+  step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6", 1)'); step('wait 0.3');
   step('expect FuriedLFGSplitPane.Search.Count:GetText() == "12 groups"');
-  step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-13", 1)'); step('wait 0.3');
-  step('expect FuriedLFGSplitPane.Search.Count:GetText() == "13 groups, 1 from Quick Join"');
   step(`click ${group(4)}`); step('wait 0.3');
   step(`expect ${group(4)}.data.friends == 1 and ${group(4)}.Details.Members[1].Friend:IsShown() and ${group(4)}.Details.Members[1].Friend.Light:IsShown()`);
-  step(`click ${group(13)}`); step('wait 0.3');
-  step(`expect ${group(13)}.Details.Members[1].Friend.tooltip == "Fen" and not ${group(13)}.Details.OtherFriends:IsShown()`);
+  step(`click ${group(6)}`); step('wait 0.3');
+  step(`expect ${group(6)}.data.friends == 1 and ${group(6)}.Details.Members[1].Friend.tooltip == "Vex" and not ${group(6)}.Details.OtherFriends:IsShown()`);
   step('move 1800 700'); step('wait 0.1');
   shot('2d-quick-join.png');
-  step(`click ${group(13)}.Details.SignUp`); step('wait 0.2');
-  step('expect LFGListApplicationDialog:IsVisible() and LFGListApplicationDialog.resultID == 13');
-  step('secure StaticPopupSpecial_Hide(LFGListApplicationDialog)');
-  step('secure FLFG_DEMO.quickJoin = false FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-13")'); step('wait 0.3');
-  step('expect FuriedLFGSplitPane.Search.Count:GetText() == "12 groups"');
+  step('secure FLFG_DEMO.quickJoin = false FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6")'); step('wait 0.3');
+  step(`expect ${group(6)}.data.friends == 0`);
 
   step(`click ${group(1)}`); step('wait 0.3');
   step(`click ${group(1)}.Details.SignUp`);

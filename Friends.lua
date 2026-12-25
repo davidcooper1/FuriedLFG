@@ -10,7 +10,7 @@ local addonName, ns = ...
 -- looked up in the communities themselves, by name and class.
 --
 -- Quick Join says exactly who the player knows in a group, by GUID. It is used
--- first where it has the group, and finds groups that a search left out.
+-- first where it has the group, also when the game did not flag the group.
 
 local Data = ns.Data
 local Friends = {}
@@ -116,14 +116,14 @@ function Friends.ForgetQuickJoin()
 	quickJoinGroups = nil
 end
 
--- The premade groups in Quick Join as { id, partyGUID, people, numFriends }, and
+-- The premade groups in Quick Join, joinable or not, as { id, partyGUID, people, numFriends }, and
 -- whether they were read just now. Community members do not count as friends.
 function Friends.GetQuickJoinGroups()
 	if quickJoinGroups and GetTime() - quickJoinReadAt < QUICK_JOIN_LIFETIME then
 		return quickJoinGroups, false
 	end
 	quickJoinGroups, quickJoinReadAt = {}, GetTime()
-	for _, partyGUID in ipairs(C_SocialQueue.GetAllGroups() or {}) do
+	for _, partyGUID in ipairs(C_SocialQueue.GetAllGroups(true) or {}) do
 		local id
 		for _, entry in ipairs(C_SocialQueue.GetGroupQueues(partyGUID) or {}) do
 			if entry.queueData.queueType == "lfglist" then
@@ -133,7 +133,7 @@ function Friends.GetQuickJoinGroups()
 		if id then
 			local group = { id = id, partyGUID = partyGUID, people = {}, numFriends = 0 }
 			for _, member in ipairs(C_SocialQueue.GetGroupMembers(partyGUID) or {}) do
-				local person = ReadPerson(member.guid, member.clubId)
+				local person = member.guid ~= UnitGUID("player") and ReadPerson(member.guid, member.clubId)
 				if person then
 					tinsert(group.people, person)
 					group.numFriends = group.numFriends + (person.kind ~= "community" and 1 or 0)

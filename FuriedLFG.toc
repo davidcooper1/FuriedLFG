@@ -2,7 +2,7 @@
 ## Title: Furied LFG
 ## Notes: Improvements to the Group Finder (LFG) system.
 ## Author: davidcooper1
-## Version: 0.6.9
+## Version: 0.6.10
 ## SavedVariables: FuriedLFGDB
 ## Category: User Interface
 ## OptionalDeps: LibStub, LibKeystone

@@ -322,10 +322,6 @@ local function UpdateChips()
 end
 
 local function UpdateSummary(shown, total)
-	local extras = 0
-	for _, result in ipairs(shownResults) do
-		extras = extras + (result.isExtra and 1 or 0)
-	end
 	local text
 	if #results == 0 then
 		text = ""
@@ -333,9 +329,6 @@ local function UpdateSummary(shown, total)
 		text = total == 1 and "1 group" or total .. " groups"
 	else
 		text = shown .. " of " .. total .. " groups"
-	end
-	if extras > 0 then
-		text = ("%s, %d from Quick Join"):format(text, extras)
 	end
 	pane.Count:SetText(text)
 end
@@ -364,7 +357,7 @@ end
 
 function SearchPane.Update()
 	local read
-	read, problem = Data.GetResults(pane.hasSearched)
+	read, problem = Data.GetResults()
 	results = read or {}
 	if #results > 0 then
 		pane.hasSearched = true
