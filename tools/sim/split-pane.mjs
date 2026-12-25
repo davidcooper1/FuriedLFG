@@ -257,7 +257,8 @@ export default async (S, run) => {
   visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.NotKey`);
   step(`expect ${NS}.ApplicantTab:GetText() == "List a key" and ${form}.key.isOwn and ${name}:GetText() == "+13" and not ${name}:HasFocus()`);
   step('wait 1');
-  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1');
+  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1 and not FLFG_DEMO.refused and not LFGListFrame.SearchPanel.searching');
+  step(`expect ${NS}.Search.Count:GetText() == "12 groups"`);
   shot('12-start-group.png');
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1002');

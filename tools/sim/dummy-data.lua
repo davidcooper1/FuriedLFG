@@ -122,6 +122,7 @@ function L.GetAvailableRoles() return true, false, true end
 -- calls it in game, so this assumes that it works: "+13" for the own key.
 function L.SetEntryTitle(activityID)
 	demo.titleCalls = (demo.titleCalls or 0) + 1
+	demo.titleTime = GetTime()
 	FLFG_SECURE(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
 end
 function L.ClearCreationTextFields()
@@ -139,7 +140,12 @@ function L.GetAdvancedFilter()
 end
 function L.SaveAdvancedFilter(new) filter = CopyTable(new) end
 
+-- In game, a search in the same click as the title never started.
 function L.Search(...)
+	if demo.titleTime == GetTime() then
+		demo.refused = (demo.refused or 0) + 1
+		return
+	end
 	demo.searchArgs = { ... }
 	demo.searches = (demo.searches or 0) + 1
 	C_Timer.After(0.4, function()
@@ -156,7 +162,7 @@ local function Ids()
 end
 L.GetSearchResults, L.GetFilteredSearchResults = Ids, Ids
 function L.ClearSearchResults() demo.searched = false end
-function L.ClearSearchTextFields() LFGListFrame.SearchPanel.SearchBox:SetText("") end
+function L.ClearSearchTextFields() FLFG_SECURE('LFGListFrame.SearchPanel.SearchBox:SetText("")') end
 function L.HasSearchResultInfo(id) return results[id] ~= nil end
 function L.GetSearchResultInfo(id) return results[id] and CopyTable(results[id]) end
 function L.GetSearchResultPlayerInfo(id, index) return results[id].members[index] end
