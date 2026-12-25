@@ -226,19 +226,12 @@ export default async (S, run) => {
   shot('6-filters-bottom.png');
   step(`lua FuriedLFGSplitPane.Filters.Scroll:SetVerticalScroll(0)`);
 
-  // Presets: up fills in the range, Enter searches and sends the advanced filter
-  step(`click ${F}.Push`);
-  step('wait 0.3');
-  visible(`${NS}.Search.Hint`);
-  step(`expect ${F}.Push.range == "12-14"`);
-  shot('7-preset.png');
+  // Enter in the search box searches and sends the advanced filter
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('expect not LFGListFrame.SearchPanel.SearchBox:HasFocus()');
-  step('click LFGListFrame.SearchPanel.SearchBox'); step('key UP');
-  step('expect LFGListFrame.SearchPanel.SearchBox:GetText() == "12-14"'); step('key ENTER'); step('wait 1');
+  step('click LFGListFrame.SearchPanel.SearchBox'); step('type 12-14'); step('key ENTER'); step('wait 1');
   step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1');
   step('expect FLFG_DEMO.searchArgs[6] and FLFG_DEMO.searchArgs[6].minimumRating > 0');
-  step(`expect not ${NS}.Search.Hint:IsShown()`);
 
   // Combat, tab change, delist, leaving
   step(`click ${NS}.ApplicantTab`);

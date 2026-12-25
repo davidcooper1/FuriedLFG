@@ -7,7 +7,6 @@ local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
 local FilterPane = {}
 ns.FilterPane = FilterPane
 
-local WEEKLY_RANGE = "10-14"
 local CONTENT_WIDTH = 318
 local TILES_PER_ROW = 8
 local TILE_HEIGHT = 52
@@ -34,34 +33,6 @@ local function Block(label, height)
 	block:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -5)
 	block:SetSize(CONTENT_WIDTH, height)
 	return block
-end
-
--- Presets -------------------------------------------------------------------
-
-local function CreatePresets()
-	local label = Section("Presets")
-	local block = Block(label, 24)
-	local width = (CONTENT_WIDTH - 6) / 2
-	pane.Weekly = UI.ActionButton(block, ("Weekly vault (%s)"):format(WEEKLY_RANGE), width, function()
-		ns.SearchPane.SearchForKeys(WEEKLY_RANGE)
-	end)
-	pane.Weekly:SetPoint("LEFT")
-	pane.Push = UI.ActionButton(block, "Push keys", width, function(self)
-		ns.SearchPane.SearchForKeys(self.range)
-	end)
-	pane.Push:SetPoint("RIGHT")
-	UI.Tooltip(pane.Push, function(self)
-		return self.range and "One above your lowest completed key, up to one above your highest"
-			or "Complete a Mythic+ dungeon this season first"
-	end)
-	return block
-end
-
-local function UpdatePresets()
-	local from, to = Data.GetPushRange()
-	pane.Push.range = from and from .. "-" .. to
-	pane.Push:SetText(from and ("Push keys (%s)"):format(pane.Push.range) or "Push keys")
-	pane.Push:SetEnabled(from ~= nil)
 end
 
 -- Dungeons ------------------------------------------------------------------
@@ -97,8 +68,8 @@ local function CreateTile(parent, index)
 	return tile
 end
 
-local function CreateDungeons(anchor)
-	local label = Section("Dungeons", anchor)
+local function CreateDungeons()
+	local label = Section("Dungeons")
 	pane.Tiles = {}
 	pane.Tiles.Block = Block(label, TILE_HEIGHT)
 	return pane.Tiles.Block
@@ -273,7 +244,6 @@ end
 -- Pane ----------------------------------------------------------------------
 
 function FilterPane.Update()
-	UpdatePresets()
 	UpdateDungeons()
 	UpdateParty()
 	UpdateRating()
@@ -300,8 +270,7 @@ function FilterPane.Create(parent)
 	pane.Scroll = scroll
 
 	pane.OptionButtons = {}
-	local last = CreatePresets()
-	last = CreateDungeons(last)
+	local last = CreateDungeons()
 	last = CreateParty(last)
 	last = CreateRating(last)
 	last = CreateOptions("Playstyle", Filters.PLAYSTYLES, last, pane.OptionButtons)

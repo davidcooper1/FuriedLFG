@@ -125,23 +125,6 @@ function Data.GetKeystoneActivity(dungeon)
 	return dungeon.keystoneActivity
 end
 
--- Range to push: from one above the lowest completed key to the higher of two
--- above it or one above the highest completed key. Dungeons without a
--- completed key are left out.
-function Data.GetPushRange()
-	local lowest, highest
-	for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
-		if dungeon.best > 0 then
-			lowest = math.min(lowest or dungeon.best, dungeon.best)
-			highest = math.max(highest or dungeon.best, dungeon.best)
-		end
-	end
-	if not lowest then
-		return nil
-	end
-	return lowest + 1, math.max(lowest + 2, highest + 1)
-end
-
 -- Search results ------------------------------------------------------------
 
 local activities = {} -- by ID; these do not change

@@ -38,28 +38,6 @@ function SearchPane.IsSearching()
 	return GetSearchPanel().searching
 end
 
--- Puts a preset's key range in the search box's history, where the up arrow
--- fills it in, and says so. Addons cannot write in that box and must not focus it:
--- the game may then block the player's own typing in it. If the range is already
--- there, searches right away.
-function SearchPane.SearchForKeys(range)
-	local box = GetSearchPanel().SearchBox
-	if box:GetText() == range then
-		Filters.pendingSearch = nil
-		SearchPane.Search()
-		return
-	end
-	box:SetHistoryLines(1)
-	box:ClearHistory()
-	box:AddHistoryLine(range)
-	-- Without suggestions Blizzard's handler for the up arrow looks for one
-	-- before the first, and fails on what is not there.
-	local suggestions = GetSearchPanel().AutoCompleteFrame.Results
-	suggestions[0] = suggestions[0] or {}
-	Filters.pendingSearch = range
-	ns.Refresh()
-end
-
 function SearchPane.GetResults()
 	return results
 end
@@ -396,14 +374,9 @@ function SearchPane.Update()
 	UpdateSummary(#shown, #results)
 	UpdateMessage(#shown)
 	pane.List:SetRows(shown)
-
-	local pending = Filters.pendingSearch
-	pane.Hint:SetShown(pending ~= nil)
-	pane.Hint.Text:SetText(pending and ("Click the search box, press Up for |cffffd100%s|r, then Enter."):format(pending) or "")
 end
 
 function SearchPane.OnSearchStarted()
-	Filters.pendingSearch = nil
 	pane.hasSearched = true
 	expandedID = nil
 	ns.Refresh()
@@ -468,21 +441,5 @@ function SearchPane.Create(parent)
 	pane.Message.Text:SetPoint("CENTER", 0, 24)
 	pane.Message.Button = UI.ActionButton(pane.Message, "Search groups", 130, SearchPane.Search)
 	pane.Message.Button:SetPoint("TOP", pane.Message.Text, "BOTTOM", 0, -12)
-
-	pane.Hint = CreateFrame("Frame", nil, pane)
-	pane.Hint:SetHeight(24)
-	pane.Hint:SetPoint("TOPLEFT", pane.BoxAnchor, "BOTTOMLEFT", -6, -3)
-	pane.Hint:SetPoint("TOPRIGHT", pane, "TOPRIGHT", -8, -33)
-	pane.Hint:SetFrameLevel(pane:GetFrameLevel() + 20)
-	pane.Hint:EnableMouse(true)
-	pane.Hint.Fill = pane.Hint:CreateTexture(nil, "BACKGROUND")
-	pane.Hint.Fill:SetAllPoints()
-	pane.Hint.Fill:SetColorTexture(0.05, 0.05, 0.05, 1)
-	pane.Hint.Bar = pane.Hint:CreateTexture(nil, "BORDER")
-	pane.Hint.Bar:SetAllPoints()
-	pane.Hint.Bar:SetAtlas("groupfinder-highlightbar-yellow")
-	pane.Hint.Bar:SetBlendMode("ADD")
-	pane.Hint.Text = UI.Text(pane.Hint, "GameFontHighlightSmall", "white")
-	pane.Hint.Text:SetPoint("LEFT", 8, 0)
 	return pane
 end
