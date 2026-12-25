@@ -109,8 +109,10 @@ local function CreateParty(anchor)
 	local block = Block(label, 48)
 	pane.Spots = {}
 	for index, role in ipairs(Data.SLOTS) do
-		local spot = UI.GreyButton(block, 40, 46, function(self)
-			if self.damageIndex then
+		local spot = UI.GreyButton(block, 40, 46, function(self, mouseButton)
+			if mouseButton == "RightButton" then
+				Filters.ClearSpot(self.role, self.damageIndex)
+			elseif self.damageIndex then
 				-- Clicking the last open spot takes it back.
 				local count = Filters.GetOpenDamage()
 				Filters.SetOpenDamage(count == self.damageIndex and count - 1 or self.damageIndex)
@@ -118,6 +120,7 @@ local function CreateParty(anchor)
 				Filters.CycleSpot(self.role)
 			end
 		end)
+		spot:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		spot:SetPoint("LEFT", (index - 1) * 43, 0)
 		spot.role = role
 		spot.damageIndex = role == "DAMAGER" and index - 2 or nil
@@ -129,10 +132,10 @@ local function CreateParty(anchor)
 		spot.State:SetPoint("BOTTOM", 0, 5)
 		UI.Tooltip(spot, function(self)
 			if self.damageIndex then
-				return self.damageIndex == 1 and "At least one DPS spot open"
-					or "At least " .. self.damageIndex .. " DPS spots open"
+				return (self.damageIndex == 1 and "At least one DPS spot open"
+					or "At least " .. self.damageIndex .. " DPS spots open") .. "\nRight-click to clear"
 			end
-			return UI.ROLE_NAME[self.role] .. ": click to switch between any, open and filled"
+			return UI.ROLE_NAME[self.role] .. ": click to switch between any, open and filled\nRight-click to clear"
 		end)
 		pane.Spots[index] = spot
 	end

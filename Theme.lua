@@ -134,9 +134,9 @@ end
 function UI.GreyButton(parent, width, height, onClick)
 	local button = CreateFrame("Button", nil, parent, "UIMenuButtonStretchTemplate")
 	button:SetSize(width, height)
-	button:SetScript("OnClick", function(self)
+	button:SetScript("OnClick", function(self, mouseButton)
 		UI.PlayClick()
-		onClick(self)
+		onClick(self, mouseButton)
 	end)
 	return button
 end

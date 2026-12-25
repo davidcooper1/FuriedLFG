@@ -107,6 +107,16 @@ function Filters.SetOpenDamage(count)
 	SaveServer(server)
 end
 
+-- Sets a tank or healer spot back to "any". The damage spots are a count, so
+-- clearing one also clears those after it.
+function Filters.ClearSpot(role, damageIndex)
+	if not damageIndex then
+		Filters.SetSpot(role, "any")
+	elseif damageIndex <= Filters.GetOpenDamage() then
+		Filters.SetOpenDamage(damageIndex - 1)
+	end
+end
+
 function Filters.FitMyGroup()
 	local own = Data.CountRoles(Data.GetOwnMembers())
 	Local().openDamage = own.DAMAGER > 1 and math.min(own.DAMAGER, 3) or nil

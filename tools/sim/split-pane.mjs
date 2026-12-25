@@ -44,7 +44,7 @@ export default async (S, run) => {
   step('click LFGListFrame.CategorySelection.FindGroupButton');
   step('wait 1');
   visible(NS);
-  step(`expect ${NS}.ApplicantTab:GetText() == "Find a key" and ${NS}.Applicants.ListKey:IsVisible() and not ${NS}.Applicants.Card:IsShown()`);
+  step(`expect ${NS}.ApplicantTab:GetText() == "Applications" and ${NS}.Applicants.ListKey:IsVisible() and not ${NS}.Applicants.Card:IsShown()`);
   // The simulator draws tiled textures unflipped, which breaks the middle of Blizzard's top tabs
   secure(`for _, tab in ipairs({ ${NS}.ApplicantTab, ${NS}.FilterTab }) do
     for _, key in ipairs({ "Middle", "MiddleActive", "MiddleHighlight" }) do tab[key]:SetHorizTile(false) end end`);
@@ -233,7 +233,7 @@ export default async (S, run) => {
 
   // Back, and the fields are Blizzard's again
   step(`click ${form}.Back`); step('wait 0.3');
-  step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown() and ${NS}.ApplicantTab:GetText() == "Find a key"`);
+  step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown() and ${NS}.ApplicantTab:GetText() == "Applications"`);
   step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and LFGListFrame.EntryCreation.Description:GetParent() == LFGListFrame.EntryCreation`);
 
   step(`expect math.abs(${description}:GetWidth() - 265) < 1`);
@@ -318,6 +318,22 @@ export default async (S, run) => {
   step('expect C_LFGList.GetAdvancedFilter().needsDamage');
   step(`expect ${F}.Search:GetText() == "Search"`);
   shot('5-filters.png');
+  // Right-click clears a party spot; the damage spots are a count
+  const right = index => { step(`click ${F}.Spots[${index}] RightButton`); step('wait 0.2'); };
+  const states = expected => step(`expect ${[1, 2, 3, 4, 5].map(i => `${F}.Spots[${i}].State:GetText()`).join(' .. " " .. ')} == "${expected}"`);
+  states('Any Any Open Any Any');
+  right(4); states('Any Any Open Any Any');
+  step(`click ${F}.Spots[1]`); step('wait 0.2');
+  step(`click ${F}.Spots[2]`); step('wait 0.2'); step(`click ${F}.Spots[2]`); step('wait 0.2');
+  step(`click ${F}.Spots[5]`); step('wait 0.2');
+  states('Open Filled Open Open Open');
+  right(1); states('Any Filled Open Open Open');
+  right(2); states('Any Any Open Open Open');
+  right(4); states('Any Any Open Any Any');
+  right(3); states('Any Any Any Any Any');
+  step('expect not C_LFGList.GetAdvancedFilter().needsDamage');
+  right(3); states('Any Any Any Any Any');
+  step(`click ${F}.Spots[3]`); step('wait 0.2');
   step(`lua FuriedLFGSplitPane.Filters.Scroll:SetVerticalScroll(FuriedLFGSplitPane.Filters.Scroll:GetVerticalScrollRange())`);
   step('wait 0.2');
   shot('6-filters-bottom.png');
