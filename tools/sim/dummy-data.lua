@@ -172,9 +172,12 @@ function L.GetSearchResultEncounterInfo() return nil end
 -- community (who are matched in this order).
 results[3].numBNetFriends, results[3].numCharFriends, results[3].numGuildMates = 2, 1, 2
 results[3].members[2].name = "Brakka"
-results[3].members[1].name = "Korrash-Illidan"
+results[3].members[1].name = "Korrash"
 results[3].members[3].name = "Vexley"
-results[3].members[4].name = "Dornan-Area52"
+results[3].members[4].name = "Dornan"
+-- Group 1 has a stranger with the name of a friend, and no friends.
+results[1].members[3].name = "Ashveil"
+demo.results = results
 function L.GetSearchResultFriends(id)
 	if id == 2 then return { "Sylwen#1234" }, {}, {} end
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end

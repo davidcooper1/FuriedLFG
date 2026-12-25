@@ -55,6 +55,8 @@ export default async (S, run) => {
   step(`click ${group(1)}`);
   step('wait 0.3');
   shot('2-expanded.png');
+  // Has a friend's name, but the game reports no friends in this group
+  step(`expect not ${group(1)}.Details.Members[3].Friend:IsShown()`);
   // Enter in the search box and the refresh button search
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.SearchPanel.SearchBox'); step('key ENTER'); step('wait 1');
@@ -74,6 +76,12 @@ export default async (S, run) => {
   step('expect FLFG_KINDS == "blue;blue Korr;green;yellow;"');
   step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Mossy") and true`);
   shot('2b-expanded.png');
+  // Two members with the friend's name: no icon for either, and the friend is named below
+  const update = `FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 3)`;
+  step(`secure FLFG_DEMO.results[3].members[4].name = "Korrash" ${update}`); step('wait 0.3');
+  step(`expect not ${group(3)}.Details.Members[2].Friend:IsShown() and not ${group(3)}.Details.Members[4].Friend:IsShown()`);
+  step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Korr#1122") and true`);
+  step(`secure FLFG_DEMO.results[3].members[4].name = "Dornan" ${update}`); step('wait 0.3');
   step(`hover ${group(3)}.Details.Members[2].Friend`); step('wait 0.2');
   step('expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText() == "Korr"');
   step(`shot ${path.join(shots, '2c-friend-tooltip.png')}`);

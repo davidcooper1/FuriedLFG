@@ -3,10 +3,11 @@ local addonName, ns = ...
 -- Finds the friends in a group of the search results.
 --
 -- The game gives the names of a group's Battle.net friends, character friends
--- and guild members as three lists, but not which member each name is. Members
--- are matched on name, realm and class. Whoever cannot be matched is named on
--- a line of its own. The lists do not cover communities, so those members are
--- looked up in the communities themselves.
+-- and guild members as three lists, but not which member each name is. The
+-- names mostly come without a realm. So in a group with friends the name alone
+-- counts, unless two members share it. Whoever cannot be matched is named on a
+-- line of its own. The lists do not cover communities, so those members are
+-- looked up in the communities themselves, by name and class.
 
 local Data = ns.Data
 local Friends = {}
@@ -23,29 +24,46 @@ local COLORS = {
 	guild = CreateColor(0.25, 1, 0.25),
 }
 
--- "Name-Realm" in one spelling, or nil when Lua cannot read the name. The game
--- leaves out the realm for characters of the player's own.
-local function GetKey(name, realm)
+-- The name without its realm, and "Name-Realm" in one spelling if the realm is
+-- known. Nothing when Lua cannot read the name.
+local function Split(name, realm)
 	if not name or Data.IsSecret(name) or Data.IsSecret(realm) or name == "" or name:find("|K", 1, true) then
 		return nil
 	end
 	local short, suffix = name:match("^([^%-]+)%-(.+)$")
-	realm = suffix or realm
-	if not realm or realm == "" then
-		realm = GetNormalizedRealmName() or ""
+	short, realm = short or name, suffix or realm
+	if realm and realm ~= "" then
+		return short, short .. "-" .. realm:gsub("[%s%-]", "")
 	end
-	return (short or name) .. "-" .. realm:gsub("[%s%-]", "")
+	return short
 end
 
-local function IsSameClass(member, class)
-	return not class or class == member.class
+-- Characters are kept as short name -> list of { full, class, ... }.
+local function Add(characters, short, character)
+	characters[short] = characters[short] or {}
+	tinsert(characters[short], character)
+end
+
+-- The character with this name, one of the same class first. With exact, the
+-- realm must be known and fit as well.
+local function Find(characters, short, full, class, exact)
+	local found
+	for _, character in ipairs(characters[short] or {}) do
+		if not exact or full and character.full == full then
+			if character.class == class then
+				return character
+			end
+			found = found or character
+		end
+	end
+	return found
 end
 
 -- Battle.net ----------------------------------------------------------------
 
 local bnetCharacters, bnetReadAt
 
--- Online characters of Battle.net friends, by name and realm.
+-- Online characters of Battle.net friends, by name.
 local function GetBNetCharacters()
 	if bnetCharacters and GetTime() - bnetReadAt < BNET_LIFETIME then
 		return bnetCharacters
@@ -57,10 +75,9 @@ local function GetBNetCharacters()
 		for accountIndex = 1, account and C_BattleNet.GetFriendNumGameAccounts(friendIndex) or 0 do
 			local game = C_BattleNet.GetFriendGameAccountInfo(friendIndex, accountIndex)
 			if game and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID then
-				-- Without a realm it is not certain who this is.
-				local key = game.realmName and game.realmName ~= "" and GetKey(game.characterName, game.realmName)
-				if key then
-					bnetCharacters[key] = { name = account.accountName, tag = account.battleTag, class = game.classFilename }
+				local short, full = Split(game.characterName, game.realmName)
+				if short then
+					Add(bnetCharacters, short, { full = full, name = account.accountName, tag = account.battleTag, class = game.classFilename })
 				end
 			end
 		end
@@ -78,15 +95,19 @@ local requested = {} -- communities whose member list was asked for
 local function ReadMembers(club, first, members)
 	for index = first, math.min(first + MEMBERS_PER_FRAME - 1, #club.memberIDs) do
 		local info = C_Club.GetMemberInfo(club.clubId, club.memberIDs[index])
-		local key = info and not info.isSelf and GetKey(info.name)
-		if key and not members[key] then
+		if info and not info.isSelf then
+			-- The game leaves out the realm for characters of the player's own.
+			local short, full = Split(info.name)
 			local class = info.classID and C_CreatureInfo.GetClassInfo(info.classID)
-			members[key] = { class = class and class.classFile }
+			if short and class then
+				full = full or select(2, Split(short, GetNormalizedRealmName()))
+				Add(members, short, { full = full, class = class.classFile })
+			end
 		end
 	end
 end
 
--- Members of the player's character communities, by name and realm. Reads a
+-- Members of the player's character communities, by name. Reads a
 -- few members per frame, because a community can have a thousand. The last
 -- complete list is used until then. The game loads a member list on request.
 local function GetCommunityMembers()
@@ -149,49 +170,68 @@ local function GetLists(result)
 	return { bnet = bnet or {}, character = character or {}, guild = guild or {} }
 end
 
-local function GetKeys(names)
-	local keys = {}
+-- The names of a list, in the same form as characters.
+local function GetCharacters(names)
+	local characters = {}
 	for _, name in ipairs(names) do
-		local key = GetKey(name)
-		if key then
-			keys[key] = true
+		local short, full = Split(name)
+		if short then
+			Add(characters, short, { full = full })
 		end
 	end
-	return keys
+	return characters
 end
 
--- The first match counts: Battle.net, character friend, guild, community. Only a
--- Battle.net friend has a tooltip, with the account's name.
-local function Match(member, key, lists, keys)
-	local friend = #lists.bnet > 0 and GetBNetCharacters()[key]
-	if friend and IsSameClass(member, friend.class) then
-		return { kind = "bnet", tooltip = friend.name, tag = friend.tag }
-	elseif keys.character[key] then
-		return { kind = "character" }
-	elseif keys.guild[key] then
-		return { kind = "guild" }
+-- Name and class must fit, and the realm if it is known: the game does not say
+-- which groups have community members, so any stranger is compared.
+local function IsInCommunity(short, full, class)
+	for _, character in ipairs(GetCommunityMembers()[short] or {}) do
+		if character.class == class and (not full or character.full == full) then
+			return true
+		end
 	end
-	friend = GetCommunityMembers()[key]
-	if friend and IsSameClass(member, friend.class) then
-		return { kind = "community" }
-	end
+	return false
 end
 
 -- Sets member.friend for the friends among a result's members, and
 -- result.otherFriends to the coloured names of those without a match, or nil.
+-- The first match counts: Battle.net, character friend, guild, community. Only
+-- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
-	local lists = GetLists(result)
-	local keys = { character = GetKeys(lists.character), guild = GetKeys(lists.guild) }
-	local matchedKeys, matchedAccounts, numAccounts = {}, {}, 0
+	-- Only groups that the game says have friends are searched for them.
+	local lists = result.friends > 0 and GetLists(result) or { bnet = {}, character = {}, guild = {} }
+	local bnet = #lists.bnet > 0 and GetBNetCharacters() or {}
+	local character, guild = GetCharacters(lists.character), GetCharacters(lists.guild)
+
+	local timesUsed = {}
 	for _, member in ipairs(result.members) do
-		local key = GetKey(Friends.GetName(result, member))
-		member.friend = key and Match(member, key, lists, keys)
-		if member.friend then
-			matchedKeys[key] = true
-			if member.friend.kind == "bnet" then
+		local short = Split(Friends.GetName(result, member))
+		if short then
+			timesUsed[short] = (timesUsed[short] or 0) + 1
+		end
+	end
+
+	local matchedNames, matchedAccounts, numAccounts = {}, {}, 0
+	for _, member in ipairs(result.members) do
+		member.friend = nil
+		local short, full = Split(Friends.GetName(result, member))
+		if short then
+			local exact = timesUsed[short] > 1
+			local account = Find(bnet, short, full, member.class, exact)
+			if account then
+				member.friend = { kind = "bnet", tooltip = account.name }
 				numAccounts = numAccounts + 1
-				matchedAccounts[member.friend.tooltip or ""] = true
-				matchedAccounts[member.friend.tag or ""] = true
+				matchedAccounts[account.name or ""] = true
+				matchedAccounts[account.tag or ""] = true
+			elseif Find(character, short, full, nil, exact) then
+				member.friend = { kind = "character" }
+			elseif Find(guild, short, full, nil, exact) then
+				member.friend = { kind = "guild" }
+			elseif IsInCommunity(short, full, member.class) then
+				member.friend = { kind = "community" }
+			end
+			if member.friend and member.friend.kind ~= "community" then
+				matchedNames[short] = true
 			end
 		end
 	end
@@ -202,8 +242,8 @@ function Friends.Read(result)
 		-- here, so also go by the number of them.
 		if kind ~= "bnet" or numAccounts < #lists.bnet then
 			for _, name in ipairs(lists[kind]) do
-				local key = GetKey(name)
-				if not (key and matchedKeys[key]) and not matchedAccounts[name] then
+				local short = Split(name)
+				if not (short and matchedNames[short]) and not matchedAccounts[name] then
 					tinsert(others, COLORS[kind]:WrapTextInColorCode(name))
 				end
 			end
@@ -215,17 +255,15 @@ end
 -- The same for an applicant. Here the game does say who is a friend or a guild
 -- member, but not whether the friend is a Battle.net friend.
 function Friends.GetApplicantFriend(member)
-	local key = GetKey(member.name)
-	local friend = key and GetBNetCharacters()[key]
-	if friend and IsSameClass(member, friend.class) then
-		return { kind = "bnet", tooltip = friend.name }
+	local short, full = Split(member.name)
+	local account = short and Find(GetBNetCharacters(), short, full, member.class, member.relationship ~= "friend")
+	if account then
+		return { kind = "bnet", tooltip = account.name }
 	elseif member.relationship == "friend" then
 		return { kind = "character" }
 	elseif member.relationship == "guild" then
 		return { kind = "guild" }
-	end
-	friend = key and GetCommunityMembers()[key]
-	if friend and IsSameClass(member, friend.class) then
+	elseif short and IsInCommunity(short, full, member.class) then
 		return { kind = "community" }
 	end
 end
