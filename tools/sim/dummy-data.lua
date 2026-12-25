@@ -54,8 +54,10 @@ local GROUPS = {
 	{ "KR 10 relaxed", 6, 2051, 540, 2, 0, 0, "H:MONK" },
 	{ "ToS 12 last dps", 7, 2690, 610, 3, 0, 0, "T:WARRIOR H:PRIEST D:ROGUE D:HUNTER" },
 	{ "Altar 13", 4, 2811, 780, 3, 2600, 0, "T:PALADIN D:DEATHKNIGHT", true },
+	-- Not returned by a search, only known from Quick Join
+	{ "+15 VA with friends", 5, 2950, 95, 3, 0, 0, "T:MONK D:MAGE D:HUNTER" },
 }
-local LEADERS = { "Brannoch", "Sylwen", "Korrash", "Tindle", "Maeve", "Vexira", "Oddo", "Quillon", "Harrow", "Pim", "Drosk", "Yselle" }
+local LEADERS = { "Brannoch", "Sylwen", "Korrash", "Tindle", "Maeve", "Vexira", "Oddo", "Quillon", "Harrow", "Pim", "Drosk", "Yselle", "Fenwick" }
 
 local results = {}
 for index, group in ipairs(GROUPS) do
@@ -150,7 +152,7 @@ end
 local function Ids()
 	local ids = {}
 	if demo.searched then
-		for index = 1, #results do ids[index] = index end
+		for index = 1, 12 do ids[index] = index end
 	end
 	return #ids, ids
 end
@@ -183,6 +185,37 @@ function L.GetSearchResultFriends(id)
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
 	return {}, {}, {}
 end
+-- Quick Join: group 13 with a Battle.net friend, group 4 with a guild member
+-- that the game did not flag, a queue for a random dungeon, and a listing that
+-- the game has no data for. Empty until the test turns it on.
+local SOCIAL = {
+	["Party-13"] = { { "GUID-Fenwick" }, { "lfglist", 13 } },
+	["Party-4"] = { { "GUID-Tindle" }, { "lfglist", 4 } },
+	["Party-20"] = { { "GUID-Tindle" }, { "lfg" } },
+	["Party-21"] = { { "GUID-Tindle" }, { "lfglist", 99 } },
+}
+local PEOPLE = { ["GUID-Fenwick"] = { "Fenwick", "MONK" }, ["GUID-Tindle"] = { "Tindle", "DRUID" } }
+function C_SocialQueue.GetAllGroups()
+	return demo.quickJoin and { "Party-20", "Party-21", "Party-13", "Party-4" } or {}
+end
+function C_SocialQueue.GetGroupMembers(guid)
+	local members = {}
+	for index, person in ipairs(SOCIAL[guid][1]) do members[index] = { guid = person } end
+	return members
+end
+function C_SocialQueue.GetGroupQueues(guid)
+	return { { clientID = 1, eligible = true, queueData = { queueType = SOCIAL[guid][2][1], lfgListID = SOCIAL[guid][2][2] } } }
+end
+local GetPlayerInfo = GetPlayerInfoByGUID
+function GetPlayerInfoByGUID(guid)
+	local person = PEOPLE[guid]
+	if person then return person[2], person[2], "Human", "Human", 2, person[1], "" end
+	return GetPlayerInfo(guid)
+end
+function C_BattleNet.GetAccountInfoByGUID(guid)
+	return guid == "GUID-Fenwick" and { accountName = "Fen", battleTag = "Fen#3344" } or nil
+end
+function IsGuildMember(guid) return guid == "GUID-Tindle" end
 function BNGetNumFriends() return 2, 2, 0, 0 end
 function C_BattleNet.GetFriendAccountInfo(friendIndex)
 	local name = friendIndex == 2 and "Ash" or "Korr"

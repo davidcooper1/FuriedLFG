@@ -333,6 +333,7 @@ local EVENTS = {
 	"LFG_LIST_SEARCH_FAILED",
 	"LFG_LIST_SEARCH_RESULT_UPDATED",
 	"LFG_LIST_UPDATE_SEARCH_RESULTS",
+	"SOCIAL_QUEUE_UPDATE",
 	"LFG_LIST_APPLICATION_STATUS_UPDATED",
 	"LFG_LIST_APPLICANT_LIST_UPDATED",
 	"LFG_LIST_APPLICANT_UPDATED",
@@ -380,6 +381,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		Data.ForgetResult((...))
 	elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" or event == "LFG_LIST_UPDATE_SEARCH_RESULTS" then
 		Data.ForgetResults()
+		Friends.ForgetQuickJoin()
+	elseif event == "SOCIAL_QUEUE_UPDATE" then
+		Friends.ForgetQuickJoin()
 	end
 	if not active then
 		return
@@ -398,5 +402,5 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		panel:GetScript("OnEvent")(panel, event, ...)
 	end
 	-- Another group changed: the first tab stays as it is.
-	RefreshSoon(event ~= "LFG_LIST_SEARCH_RESULT_UPDATED")
+	RefreshSoon(event ~= "LFG_LIST_SEARCH_RESULT_UPDATED" and event ~= "SOCIAL_QUEUE_UPDATE")
 end)

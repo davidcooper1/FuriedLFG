@@ -8,12 +8,16 @@ local addonName, ns = ...
 -- counts, unless two members share it. Whoever cannot be matched is named on a
 -- line of its own. The lists do not cover communities, so those members are
 -- looked up in the communities themselves, by name and class.
+--
+-- Quick Join says exactly who the player knows in a group, by GUID. It is used
+-- first where it has the group, and finds groups that a search left out.
 
 local Data = ns.Data
 local Friends = {}
 ns.Friends = Friends
 
 local BNET_LIFETIME = 30 -- seconds before friends are read again
+local QUICK_JOIN_LIFETIME = 10 -- names can arrive late, without an event
 local COMMUNITY_TIMEOUT = 10 -- seconds to wait for a member list
 local MEMBERS_PER_FRAME = 25 -- of a community
 
@@ -22,6 +26,7 @@ local COLORS = {
 	bnet = FRIENDS_BNET_NAME_COLOR,
 	character = FRIENDS_BNET_NAME_COLOR,
 	guild = CreateColor(0.25, 1, 0.25),
+	community = CreateColor(1, 0.82, 0),
 }
 
 -- The name without its realm, and "Name-Realm" in one spelling if the realm is
@@ -83,6 +88,61 @@ local function GetBNetCharacters()
 		end
 	end
 	return bnetCharacters
+end
+
+-- Quick Join ----------------------------------------------------------------
+
+local quickJoinGroups, quickJoinReadAt
+
+-- How the player knows someone, in the order of Blizzard's Quick Join list.
+local function ReadPerson(guid, clubID)
+	local _, class, _, _, _, name, realm = GetPlayerInfoByGUID(guid)
+	local short, full = Split(name, realm)
+	local person = { short = short, full = full, class = class, name = name }
+	local account = C_BattleNet.GetAccountInfoByGUID(guid)
+	if account then
+		person.kind, person.name, person.tag = "bnet", account.accountName or name, account.battleTag
+	elseif C_FriendList.IsFriend(guid) then
+		person.kind = "character"
+	elseif IsGuildMember(guid) then
+		person.kind = "guild"
+	elseif clubID then
+		person.kind = "community"
+	end
+	return person.kind and person
+end
+
+function Friends.ForgetQuickJoin()
+	quickJoinGroups = nil
+end
+
+-- The premade groups in Quick Join as { id, partyGUID, people, numFriends }, and
+-- whether they were read just now. Community members do not count as friends.
+function Friends.GetQuickJoinGroups()
+	if quickJoinGroups and GetTime() - quickJoinReadAt < QUICK_JOIN_LIFETIME then
+		return quickJoinGroups, false
+	end
+	quickJoinGroups, quickJoinReadAt = {}, GetTime()
+	for _, partyGUID in ipairs(C_SocialQueue.GetAllGroups() or {}) do
+		local id
+		for _, entry in ipairs(C_SocialQueue.GetGroupQueues(partyGUID) or {}) do
+			if entry.queueData.queueType == "lfglist" then
+				id = id or entry.queueData.lfgListID
+			end
+		end
+		if id then
+			local group = { id = id, partyGUID = partyGUID, people = {}, numFriends = 0 }
+			for _, member in ipairs(C_SocialQueue.GetGroupMembers(partyGUID) or {}) do
+				local person = ReadPerson(member.guid, member.clubId)
+				if person then
+					tinsert(group.people, person)
+					group.numFriends = group.numFriends + (person.kind ~= "community" and 1 or 0)
+				end
+			end
+			tinsert(quickJoinGroups, group)
+		end
+	end
+	return quickJoinGroups, true
 end
 
 -- Communities ---------------------------------------------------------------
@@ -200,9 +260,17 @@ end
 -- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
 	-- Only groups that the game says have friends are searched for them.
-	local lists = result.friends > 0 and GetLists(result) or { bnet = {}, character = {}, guild = {} }
+	local lists = result.flaggedFriends > 0 and GetLists(result) or { bnet = {}, character = {}, guild = {} }
 	local bnet = #lists.bnet > 0 and GetBNetCharacters() or {}
 	local character, guild = GetCharacters(lists.character), GetCharacters(lists.guild)
+
+	local people, numAccountsKnown = {}, 0
+	for _, person in ipairs(result.quickJoin or {}) do
+		if person.short then
+			Add(people, person.short, person)
+		end
+		numAccountsKnown = numAccountsKnown + (person.kind == "bnet" and 1 or 0)
+	end
 
 	local timesUsed = {}
 	for _, member in ipairs(result.members) do
@@ -218,8 +286,17 @@ function Friends.Read(result)
 		local short, full = Split(Friends.GetName(result, member))
 		if short then
 			local exact = timesUsed[short] > 1
-			local account = Find(bnet, short, full, member.class, exact)
-			if account then
+			local person = Find(people, short, full, member.class, exact)
+			local account = not person and Find(bnet, short, full, member.class, exact)
+			if person then
+				person.isMatched = true
+				member.friend = { kind = person.kind, tooltip = person.kind == "bnet" and person.name or nil }
+				if person.kind == "bnet" then
+					numAccounts = numAccounts + 1
+					matchedAccounts[person.name or ""] = true
+					matchedAccounts[person.tag or ""] = true
+				end
+			elseif account then
 				member.friend = { kind = "bnet", tooltip = account.name }
 				numAccounts = numAccounts + 1
 				matchedAccounts[account.name or ""] = true
@@ -249,6 +326,19 @@ function Friends.Read(result)
 				end
 			end
 		end
+	end
+	-- Whom only Quick Join knows, and who could not be matched either.
+	for _, person in ipairs(result.quickJoin or {}) do
+		local isListed
+		if person.kind == "bnet" then
+			isListed = #lists.bnet >= numAccountsKnown
+		else
+			isListed = person.short and (character[person.short] or guild[person.short])
+		end
+		if not person.isMatched and not isListed and person.name then
+			tinsert(others, COLORS[person.kind]:WrapTextInColorCode(person.name))
+		end
+		person.isMatched = nil
 	end
 	result.otherFriends = #others > 0 and table.concat(others, ", ") or nil
 end
@@ -299,6 +389,9 @@ function Friends.PrintNames(result)
 	ns.Debug("Battle.net friends:", QuoteAll(lists.bnet))
 	ns.Debug("character friends:", QuoteAll(lists.character))
 	ns.Debug("guild members:", QuoteAll(lists.guild))
+	for _, person in ipairs(result.quickJoin or {}) do
+		ns.Debug("Quick Join knows:", Quote(person.full or person.short), "as", person.kind)
+	end
 end
 
 local eventFrame = CreateFrame("Frame")

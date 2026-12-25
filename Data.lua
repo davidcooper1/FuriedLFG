@@ -195,13 +195,16 @@ local function ReadResult(resultID)
 		rating = info.leaderOverallDungeonScore or 0,
 		requiredRating = info.requiredDungeonScore or 0,
 		requiredItemLevel = info.requiredItemLevel or 0,
+		partyGUID = info.partyGUID,
+		hasSelf = info.hasSelf,
 		age = info.age or 0,
 		listedAt = GetTime() - (info.age or 0),
 		numMembers = info.numMembers,
 		members = members,
 		counts = counts,
 		hasLeaver = hasLeaver,
-		friends = (info.numBNetFriends or 0) + (info.numCharFriends or 0) + (info.numGuildMates or 0),
+		flaggedFriends = (info.numBNetFriends or 0) + (info.numCharFriends or 0) + (info.numGuildMates or 0),
+		friends = 0, -- the flagged ones, or those that Quick Join knows if that is more
 		isDelisted = info.isDelisted,
 		status = declines and declines[info.partyGUID] or pendingStatus or appStatus or "none",
 	}
@@ -227,12 +230,51 @@ local function GetResult(resultID)
 		knownResults[resultID] = result
 	end
 	if result then
+		result.friends = result.flaggedFriends
+		result.quickJoin = nil
 		result.age = GetTime() - result.listedAt
 	end
 	return result, problem
 end
 
-function Data.GetResults()
+-- Quick Join lists the groups of people the player knows, whether or not a
+-- search returned them. Ties each to its search result, and adds those that the
+-- search left out. Returns nothing, or a problem.
+local function AddQuickJoin(results)
+	local groups, isNew = ns.Friends.GetQuickJoinGroups()
+	local byID, byParty = {}, {}
+	for _, result in ipairs(results) do
+		byID[result.id] = result
+		byParty[result.partyGUID or ""] = result
+	end
+	local added = 0
+	for _, group in ipairs(groups) do
+		local result = byID[group.id] or byParty[group.partyGUID]
+		if not result and C_LFGList.HasSearchResultInfo(group.id) then
+			local extra, problem = GetResult(group.id)
+			if problem then
+				return problem
+			end
+			if extra and not extra.hasSelf and not extra.isDelisted
+				and extra.activity and extra.activity.categoryID == GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+				result = extra
+				result.isExtra = true
+				added = added + 1
+				tinsert(results, result)
+			end
+		end
+		if result then
+			result.quickJoin = group.people
+			result.friends = math.max(result.friends, group.numFriends)
+		end
+	end
+	if isNew then
+		ns.Log(("Quick Join: %d premade groups, %d dungeon groups not in the search"):format(#groups, added))
+	end
+end
+
+-- With hasSearched, or once there are results, groups from Quick Join are added.
+function Data.GetResults(hasSearched)
 	if IsHidden() then
 		return nil, "secret"
 	end
@@ -247,7 +289,14 @@ function Data.GetResults()
 		if problem then
 			return nil, problem
 		elseif result then
+			result.isExtra = false
 			tinsert(results, result)
+		end
+	end
+	if hasSearched or #results > 0 then
+		local problem = AddQuickJoin(results)
+		if problem then
+			return nil, problem
 		end
 	end
 	return results
