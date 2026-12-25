@@ -177,15 +177,17 @@ results[3].members[3].name = "Vexley"
 results[3].members[4].name = "Dornan"
 -- Group 1 has a stranger with the name of a friend, and no friends.
 results[1].members[3].name = "Ashveil"
+-- Only the leader's own field has a realm.
+results[1].leaderName = "Brannoch-Illidan"
 demo.results = results
 function L.GetSearchResultFriends(id)
 	if id == 2 then return { "Sylwen#1234" }, {}, {} end
 	if id == 3 then return { "Korr#1122", "Mossy#2345" }, { "Brakka" }, { "Vexley", "Brakka" } end
 	return {}, {}, {}
 end
--- Raider.IO: Brannoch is on one realm, Tindle on two, Maeve on none. Notes every
+-- Raider.IO: Ashveil is on one realm, Brannoch and Dornan on two, Maeve on none. Notes every
 -- character it does not have, like the real one.
-local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Tindle-Illidan"] = 1985, ["Tindle-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
+local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Brannoch-Area52"] = 1200, ["Tindle-Stormrage"] = 1985, ["Ashveil-Dalaran"] = 2590, ["Dornan-Illidan"] = 2100, ["Dornan-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
 RaiderIO_MissingCharacters = {}
 demo.lookups = 0
 RaiderIO = {

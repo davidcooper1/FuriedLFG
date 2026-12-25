@@ -93,18 +93,26 @@ export default async (S, run) => {
   // Tooltips of the role icons, with Raider.IO
   const tip = 'local t = "" for i = 1, GameTooltip:NumLines() do t = t .. (_G["GameTooltipTextLeft" .. i]:GetText() or "") .. ";" end FLFG_TIP = t';
   step(`lua FuriedLFGSplitPane.Search.List.ScrollBox:ScrollToBegin()`); step('wait 0.2');
-  step(`hover ${group(1)}.Slots[1]`); step('wait 0.4'); step(`secure ${tip}`);
-  step('expect FLFG_TIP:find("Brannoch") and FLFG_TIP:find("Protection Warrior, leader") and FLFG_TIP:find("Illidan %(only match") and FLFG_TIP:find("M%+ Score") and true');
-  step('expect next(RaiderIO_MissingCharacters) == nil');
+  const hover = (id, slot) => { step(`hover ${group(id)}.Slots[${slot}]`); step('wait 0.4'); step(`secure ${tip}`); };
+  // The leader's realm is known, also when it is the player's own
+  hover(1, 1);
+  step('expect FLFG_TIP:find("Brannoch%-Illidan") and FLFG_TIP:find("Protection Warrior, leader") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   step(`shot ${path.join(shots, '2e-raiderio.png')}`);
+  hover(4, 3);
+  step('expect FLFG_TIP:find("Tindle%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  step('expect FLFG_DEMO.lookups == 0');
+  // Without a realm: one match, several, and no name at all
+  hover(1, 3);
+  step('expect FLFG_TIP:find("Ashveil") and FLFG_TIP:find("Dalaran %(only match") and FLFG_TIP:find("M%+ Score") and true');
+  step('expect next(RaiderIO_MissingCharacters) == nil');
   step('secure FLFG_BEFORE = FLFG_DEMO.lookups');
-  step(`hover ${group(1)}.Slots[2]`); step('wait 0.3'); step(`secure ${tip}`);
+  hover(1, 2);
   step('expect FLFG_TIP:find("Restoration Shaman") and not FLFG_TIP:find("Raider")');
   step(`expect not ${group(1)}.Slots[4]:IsMouseMotionEnabled()`);
-  step(`hover ${group(1)}.Slots[1]`); step('wait 0.3');
+  hover(1, 3);
   step('expect FLFG_DEMO.lookups == FLFG_BEFORE');
-  step(`hover ${group(4)}.Slots[3]`); step('wait 0.4'); step(`secure ${tip}`);
-  step('expect FLFG_TIP:find("Tindle") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
+  hover(3, 4);
+  step('expect FLFG_TIP:find("Dornan") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
   // Clicks on an icon go to the row
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
   step(`expect ${group(4)}.Details:IsShown()`);

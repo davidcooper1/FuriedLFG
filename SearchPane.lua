@@ -144,6 +144,17 @@ local function CreateDetails(row)
 	return details
 end
 
+-- "Name-Realm" where the realm is known, else the name, or nil. The game gives
+-- the leader's realm apart from the list of members, and leaves it out if it is
+-- the player's own.
+local function GetFullName(result, member)
+	local leaderName = member.isLeader and result.leaderName
+	if leaderName and not Data.IsSecret(leaderName) and leaderName ~= "" then
+		return leaderName:find("-", 1, true) and leaderName or leaderName .. "-" .. GetNormalizedRealmName()
+	end
+	return member.fullName or member.name
+end
+
 -- Tooltip of a filled role slot: who it is, and their Raider.IO lines.
 local function ShowMemberTooltip(slot)
 	local member, result = slot.member, slot:GetParent().data
@@ -151,7 +162,7 @@ local function ShowMemberTooltip(slot)
 		Friends.Read(result)
 	end
 	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
-	local fullName = member.fullName or Friends.GetName(result, member)
+	local fullName = GetFullName(result, member)
 	GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
 	if not fullName or Data.IsSecret(fullName) then
 		-- The game does not name every player.
