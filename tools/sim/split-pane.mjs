@@ -151,6 +151,29 @@ export default async (S, run) => {
   step(`expect ${group(4)}.Details:IsShown()`);
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
 
+  // Right-click: Blizzard's menu, for that group also when the rows change
+  secure(`function FLFG_MENU(text)
+    for _, item in ipairs({ Menu.GetManager():GetOpenMenu():GetChildren() }) do
+      if item:IsVisible() and item.fontString and item.fontString:GetText() == text then return item end
+    end
+  end
+  LFGList_ReportAdvertisement = function(id) FLFG_REPORTED = "ad " .. id end
+  ChatFrameUtil.SendTell = function(name) FLFG_WHISPERED = name end`);
+  const menu = text => { step(`click ${group(4)} RightButton`); step('wait 0.2'); step(`expect not ${group(4)}.Details or not ${group(4)}.Details:IsShown()`); if (text) { step(`click FLFG_MENU(${text})`); step('wait 0.2'); } };
+  menu('WHISPER_LEADER');
+  step('expect FLFG_WHISPERED == FLFG_DEMO.results[4].leaderName and FLFG_WHISPERED ~= nil');
+  menu('REPORT_GROUP_FINDER_ADVERTISEMENT');
+  step('expect FLFG_REPORTED == "ad 4"');
+  menu();
+  shot('2j-menu.png');
+  step(`secure ${NS}.Search.List.ScrollBox:ScrollToEnd()`); step('wait 0.2');
+  step('click FLFG_MENU(LFG_LIST_REPORT_GROUP_FOR)'); step('wait 0.2');
+  // Only Blizzard may send a report, so its window must not be tainted
+  step('expect ReportFrame:IsShown() and ReportFrame.reportInfo.groupFinderSearchResultID == 4 and ReportFrame.playerName == FLFG_DEMO.results[4].leaderName');
+  step('expect issecurevariable(ReportFrame, "reportInfo") and issecurevariable(ReportFrame.reportInfo, "groupFinderSearchResultID")');
+  step('secure ReportFrame:Hide()');
+  step(`secure ${NS}.Search.List.ScrollBox:ScrollToBegin()`); step('wait 0.2');
+
   // Quick Join: friends in groups that the game did not flag
   step(`expect ${group(4)}.data.friends == 0`);
   step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6", 1)'); step('wait 0.3');

@@ -247,6 +247,16 @@ local function CreateDetails(row)
 	return details
 end
 
+-- Blizzard's menu for a search result. It reads resultID from its owner when an
+-- item is clicked. Rows get other groups while the menu is open, so it has an
+-- owner of its own, or it could report the wrong group.
+local menuOwner
+local function OpenMenu(resultID)
+	menuOwner = menuOwner or CreateFrame("Frame", nil, pane)
+	menuOwner.resultID = resultID
+	LFGListSearchEntry_CreateContextMenu(menuOwner)
+end
+
 local function CreateRow(row)
 	UI.RowSkin(row, true)
 	row.Art = UI.DungeonIcon(row, 34)
@@ -274,7 +284,12 @@ local function CreateRow(row)
 	row.Sub:SetPoint("TOPLEFT", 46, -23)
 	row.Sub:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
 
-	row:SetScript("OnClick", function(self)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			OpenMenu(self.data.id)
+			return
+		end
 		UI.PlayClick()
 		expandedID = expandedID ~= self.data.id and self.data.id or nil
 		if expandedID then
