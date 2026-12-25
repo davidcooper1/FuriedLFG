@@ -2,7 +2,7 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.7.8)
+## Current state (v0.7.11)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
@@ -13,10 +13,10 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
   - The game does not flag every group that has a friend. The addon also checks the game's Quick Join list, which knows exactly who the player knows in a group, and marks those groups and players the same way.
   - The listing the player is in says **You** instead of its age, has no Sign Up button, and has a white icon in front of the player's own name, whose tooltip only says "You". Friends in it are found through the party itself, because the game does not flag them there.
   - Right, first tab: the listing with its open roles, **Edit** and **Delist**, and the applicants. The class-coloured icon is the role they would join as; the small role buttons are other roles they offered, and clicking one switches the role. People who applied together are one entry. People without an open spot are last.
-  - While not listed, the first tab is called **Find a key**. Its first row, **List a key?**, shows your own key and opens the page to list one. Your sign-ups are below it. To list something other than a Mythic+ key, go back and use Blizzard's **Start a Group**.
+  - While not listed, the first tab is called **Applications**. Its first row, **List a key?**, shows your own key and opens the page to list one. Your sign-ups are below it. To list something other than a Mythic+ key, go back and use Blizzard's **Start a Group**.
   - **List a key**, which is also what the tab is called while the page is open: **Back** and **List Group**, then dungeon, playstyle, title and description, and below them the keys of the group with yours, highest first. It opens on your own key, or with no dungeon selected if you have none; click another key, or pick any season dungeon from the menu. You need to lead the group. Title and description are Blizzard's own fields, because the game does not let addons write in them. The game fills in the title for your own key. For another key you type it. What you typed stays when you change the key, with a warning if the title does not have the key's level.
   - Party members' keys come from [LibKeystone](https://github.com/BigWigsMods/LibKeystone): a key is known if they run an addon that includes it, such as BigWigs. Without an authenticator on the account, the game only lets you list your own key.
-  - Right, second tab: the filters. Dungeons, party spots, leader rating, playstyle, difficulty and "no other of my class" are Blizzard's own advanced filter, saved with the game and sent with each search. "2 or 3 DPS spots open", "hide flagged leavers", "friends first" and sorting are local. Filters apply to the current results at once; **Search**, the refresh button next to the search box, or Enter in the box asks the server for new ones.
+  - Right, second tab: the filters. Dungeons, party spots, leader rating, playstyle, difficulty and "no other of my class" are Blizzard's own advanced filter, saved with the game and sent with each search. "2 or 3 DPS spots open", "hide flagged leavers", "friends first" and sorting are local. Right-clicking a party spot clears it. Filters apply to the current results at once; **Search**, the refresh button next to the search box, or Enter in the box asks the server for new ones.
   - While listing data is secret (an active key, a PvP match or a boss fight) the panes say that it is hidden.
 
 ## Commands
@@ -40,6 +40,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `RaiderIO.lua`: looks up players in the Raider.IO addon. `Realms.lua` has the realm names of each region, from LibRealmInfo (zlib license).
 - `SearchPane.lua`, `ApplicantPane.lua`, `FilterPane.lua`: the left pane and the two tabs on the right.
 - `SplitPane.lua`: shows the split pane, sizes the window and moves Blizzard's search box and buttons into it.
+- `Media/Icon.tga`: the icon shown in the AddOn list. `tools/icon/make_icon.py` draws it, and the larger PNGs for CurseForge (needs numpy and Pillow; not packaged).
 - `tools/sim`: made-up groups and a click-through test for the UI simulator, and `lag.mjs`, which counts the game calls each click makes with 100 groups. Not packaged.
 - `.github/workflows/draft-release.yml`: drafts a GitHub release for the TOC version on every push to `main`.
 - `.pkgmeta`: CurseForge packaging.

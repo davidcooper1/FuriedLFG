@@ -1,5 +1,5 @@
 # CurseForge packaging: the zip holds only what the game loads (the TOC and its Lua/XML
-# files) plus the license.
+# files, and its Media) plus the license.
 package-as: FuriedLFG
 
 externals:
