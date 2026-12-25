@@ -75,6 +75,9 @@ export default async (S, run) => {
   step(`secure FLFG_KINDS = "" for _, line in ipairs(${group(3)}.Details.Members) do if line:IsShown() and line.Friend:IsShown() then local r, g, b = line.Friend.Icon:GetVertexColor() FLFG_KINDS = FLFG_KINDS .. (not line.Friend.Light:IsShown() and "blue" or r > 0.9 and "yellow" or "green") .. (line.Friend.tooltip and " " .. line.Friend.tooltip or "") .. ";" end end`);
   step('expect FLFG_KINDS == "blue;blue Korr;green;yellow;"');
   step(`expect ${group(3)}.Details.OtherFriends:GetText():find("Mossy") and true`);
+  // Only the leader has a crown, clear of the spec
+  step(`expect ${group(3)}.Details.Members[2].Crown:IsShown() and not ${group(3)}.Details.Members[1].Crown:IsShown() and not ${group(3)}.Details.Members[3].Crown:IsShown()`);
+  step(`expect ${group(3)}.Details.Members[2].Crown:GetLeft() >= ${group(3)}.Details.Members[2].Spec:GetRight()`);
   shot('2b-expanded.png');
   // Two members with the friend's name: no icon for either, and the friend is named below
   const update = `FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 3)`;

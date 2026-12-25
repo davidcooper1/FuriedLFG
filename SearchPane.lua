@@ -224,7 +224,7 @@ local function CreateDetails(row)
 		line.Spec:SetWidth(SPEC_WIDTH)
 		-- A column of its own, so that names line up in every group
 		line.Name = UI.Text(line, "GameFontHighlightSmall")
-		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 24, 0)
+		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 40, 0) -- room for two icons
 		line.Name:SetPoint("RIGHT")
 		line.NameHover = CreateFrame("Frame", nil, line)
 		line.NameHover:SetHeight(MEMBER_HEIGHT)
@@ -232,6 +232,9 @@ local function CreateDetails(row)
 		-- In front of the names, and part of their tooltip area
 		line.Friend = UI.FriendIcon(line)
 		line.Friend:SetPoint("LEFT", line.Name, "LEFT", -19, 0)
+		line.Crown = line:CreateTexture(nil, "ARTWORK")
+		line.Crown:SetAtlas("groupfinder-icon-leader")
+		line.Crown:SetSize(14, 9)
 		details.Members[index] = line
 	end
 	details.OtherFriends = UI.Text(details, "GameFontHighlightSmall", "muted")
@@ -320,9 +323,6 @@ local function UpdateDetails(row, result)
 			if name then
 				tinsert(parts, name)
 			end
-			if member.isLeader then
-				tinsert(parts, "|cffa6a6a6Leader|r")
-			end
 			if member.isLeaver then
 				tinsert(parts, "|A:groupfinder-icon-leaver:12:12|a")
 			end
@@ -330,6 +330,12 @@ local function UpdateDetails(row, result)
 			line.Friend:SetFriend(member.friend)
 			line.Friend:SetMouseMotionEnabled(false)
 			local iconWidth = member.friend and 19 or 0
+			line.Crown:SetShown(member.isLeader == true)
+			if member.isLeader then
+				-- Before the friend icon, so that the names stay in line
+				iconWidth = iconWidth + 18
+				line.Crown:SetPoint("LEFT", line.Name, "LEFT", -iconWidth, 0)
+			end
 			line.NameHover:SetPoint("LEFT", line.Name, "LEFT", -iconWidth, 0)
 			line.NameHover:SetWidth(math.max(1, iconWidth + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth())))
 			SetTooltipMember(line.NameHover, name and member or nil, result)
