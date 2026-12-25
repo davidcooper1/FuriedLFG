@@ -112,6 +112,94 @@ local function SignUp(row)
 	end
 end
 
+-- "Name-Realm" where the realm is known, else the name, or nil. The game gives
+-- the leader's realm apart from the list of members, and leaves it out if it is
+-- the player's own.
+local function GetFullName(result, member)
+	local leaderName = member.isLeader and result.leaderName
+	if leaderName and not Data.IsSecret(leaderName) and leaderName ~= "" then
+		return leaderName:find("-", 1, true) and leaderName or leaderName .. "-" .. GetNormalizedRealmName()
+	end
+	return member.fullName or member.name
+end
+
+-- Tooltip of a filled role slot or a name: who it is, and their Raider.IO lines.
+local function ShowMemberTooltip(owner)
+	local member, result = owner.member, owner.result
+	Friends.Read(result) -- for the realms of friends, guild and community members
+	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
+	local fullName = GetFullName(result, member)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	if not fullName or Data.IsSecret(fullName) then
+		-- The game does not name every player.
+		GameTooltip:SetText(Data.ClassColor(member.class, spec))
+		GameTooltip:Show()
+		return
+	end
+	GameTooltip:SetText(Data.ClassColor(member.class, fullName))
+	GameTooltip:AddLine(member.isLeader and spec .. ", leader" or spec, 1, 1, 1)
+	local description = member.friend and Friends.GetDescription(member.friend)
+	if description then
+		GameTooltip:AddLine(description)
+	end
+
+	local Lookup = ns.RaiderIO
+	if Lookup.IsAvailable() then
+		local name, realm = fullName:match("^([^%-]+)%-(.+)$")
+		name = name or fullName
+		local problem
+		if not realm and not Lookup.IsKnown(name) then
+			-- Only when the mouse stays, not for every one it passes over
+			C_Timer.After(SEARCH_DELAY, function()
+				if owner.member == member and GameTooltip:IsOwned(owner) then
+					ns.Time("the Raider.IO search", Lookup.FindRealm, name)
+					ShowMemberTooltip(owner)
+				end
+			end)
+		else
+			if not realm then
+				realm, problem = Lookup.FindRealm(name)
+				if realm then
+					GameTooltip:AddLine(realm .. " (only match on Raider.IO)", UI.Color("muted"))
+				end
+			end
+			if problem == "several" then
+				GameTooltip:AddLine("Several players on Raider.IO have this name.", UI.Color("muted"))
+			elseif not realm or not Lookup.AddToTooltip(GameTooltip, name, realm) then
+				GameTooltip:AddLine("Not found on Raider.IO.", UI.Color("muted"))
+			end
+		end
+	end
+	GameTooltip:Show()
+end
+
+-- For a frame with a member and a result. Clicks go to the row, which stays lit
+-- while the mouse is on the frame.
+local function AddMemberTooltip(owner, row)
+	owner:SetScript("OnEnter", function(self)
+		row:LockHighlight()
+		ShowMemberTooltip(self)
+	end)
+	owner:SetScript("OnLeave", function()
+		row:UnlockHighlight()
+		GameTooltip:Hide()
+	end)
+end
+
+-- Nobody, when member is nil: the mouse goes to the row then.
+local function SetTooltipMember(owner, member, result)
+	owner.member, owner.result = member, result
+	owner:EnableMouse(false)
+	owner:SetMouseMotionEnabled(member ~= nil)
+	if GameTooltip:IsOwned(owner) then
+		if member then
+			ShowMemberTooltip(owner)
+		else
+			GameTooltip:Hide()
+		end
+	end
+end
+
 local function CreateDetails(row)
 	local details = CreateFrame("Frame", nil, row)
 	details:SetPoint("TOPLEFT", 0, -ROW_HEIGHT)
@@ -132,7 +220,11 @@ local function CreateDetails(row)
 		line.Name = UI.Text(line, "GameFontHighlightSmall")
 		line.Name:SetPoint("LEFT", line.Spec, "RIGHT", 24, 0)
 		line.Name:SetPoint("RIGHT")
-		-- In front of the names. The tooltip also shows on the name.
+		line.NameHover = CreateFrame("Frame", nil, line)
+		line.NameHover:SetPoint("LEFT", line.Name)
+		line.NameHover:SetHeight(MEMBER_HEIGHT)
+		AddMemberTooltip(line.NameHover, row)
+		-- In front of the names
 		line.Friend = UI.FriendIcon(line)
 		line.Friend:SetPoint("LEFT", line.Name, "LEFT", -19, 0)
 		details.Members[index] = line
@@ -145,67 +237,6 @@ local function CreateDetails(row)
 	details.Requirement = UI.Text(details, "GameFontHighlightSmall", "warning")
 	details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
 	return details
-end
-
--- "Name-Realm" where the realm is known, else the name, or nil. The game gives
--- the leader's realm apart from the list of members, and leaves it out if it is
--- the player's own.
-local function GetFullName(result, member)
-	local leaderName = member.isLeader and result.leaderName
-	if leaderName and not Data.IsSecret(leaderName) and leaderName ~= "" then
-		return leaderName:find("-", 1, true) and leaderName or leaderName .. "-" .. GetNormalizedRealmName()
-	end
-	return member.fullName or member.name
-end
-
--- Tooltip of a filled role slot: who it is, and their Raider.IO lines.
-local function ShowMemberTooltip(slot)
-	local member, result = slot.member, slot:GetParent().data
-	Friends.Read(result) -- for the realms of friends, guild and community members
-	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
-	local fullName = GetFullName(result, member)
-	GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")
-	if not fullName or Data.IsSecret(fullName) then
-		-- The game does not name every player.
-		GameTooltip:SetText(Data.ClassColor(member.class, spec))
-		GameTooltip:Show()
-		return
-	end
-	GameTooltip:SetText(Data.ClassColor(member.class, fullName))
-	GameTooltip:AddLine(member.isLeader and spec .. ", leader" or spec, 1, 1, 1)
-	local description = member.friend and Friends.GetDescription(member.friend)
-	if description then
-		GameTooltip:AddLine(description)
-	end
-
-	local Lookup = ns.RaiderIO
-	if Lookup.IsAvailable() then
-		local name, realm = fullName:match("^([^%-]+)%-(.+)$")
-		name = name or fullName
-		local problem
-		if not realm and not Lookup.IsKnown(name) then
-			-- Only when the mouse stays, not for every slot it passes over
-			C_Timer.After(SEARCH_DELAY, function()
-				if slot.member == member and GameTooltip:IsOwned(slot) then
-					ns.Time("the Raider.IO search", Lookup.FindRealm, name)
-					ShowMemberTooltip(slot)
-				end
-			end)
-		else
-			if not realm then
-				realm, problem = Lookup.FindRealm(name)
-				if realm then
-					GameTooltip:AddLine(realm .. " (only match on Raider.IO)", UI.Color("muted"))
-				end
-			end
-			if problem == "several" then
-				GameTooltip:AddLine("Several players on Raider.IO have this name.", UI.Color("muted"))
-			elseif not realm or not Lookup.AddToTooltip(GameTooltip, name, realm) then
-				GameTooltip:AddLine("Not found on Raider.IO.", UI.Color("muted"))
-			end
-		end
-	end
-	GameTooltip:Show()
 end
 
 local function CreateRow(row)
@@ -224,15 +255,7 @@ local function CreateRow(row)
 	for index = 5, 1, -1 do
 		local slot = UI.RoleSlot(row, 18)
 		slot:SetPoint("TOPRIGHT", -58 - (5 - index) * 20, -12)
-		-- The row stays lit while the mouse is on one of its slots.
-		slot:SetScript("OnEnter", function(self)
-			row:LockHighlight()
-			ShowMemberTooltip(self)
-		end)
-		slot:SetScript("OnLeave", function()
-			row:UnlockHighlight()
-			GameTooltip:Hide()
-		end)
+		AddMemberTooltip(slot, row)
 		row.Slots[index] = slot
 	end
 
@@ -277,7 +300,7 @@ local function UpdateDetails(row, result)
 	local details = row.Details
 	details:Show()
 
-	local members = CopyTable(result.members)
+	local members = { unpack(result.members) } -- sorted here, so not the list itself
 	table.sort(members, function(a, b)
 		return (ROLE_ORDER[a.role] or 4) < (ROLE_ORDER[b.role] or 4)
 	end)
@@ -300,7 +323,8 @@ local function UpdateDetails(row, result)
 			end
 			line.Name:SetText(table.concat(parts, "  "))
 			line.Friend:SetFriend(member.friend)
-			line.Friend:SetWidth(19 + math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth()))
+			line.NameHover:SetWidth(math.max(1, math.min(line.Name:GetUnboundedStringWidth(), line.Name:GetWidth())))
+			SetTooltipMember(line.NameHover, name and member or nil, result)
 		end
 	end
 
@@ -359,16 +383,7 @@ local function UpdateRow(row, result)
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
 	SearchPane.SetSlots(row.Slots, result.members)
 	for _, slot in ipairs(row.Slots) do
-		-- Clicks go to the row, and so does the mouse on an open spot.
-		slot:EnableMouse(false)
-		slot:SetMouseMotionEnabled(slot.member ~= nil)
-		if GameTooltip:IsOwned(slot) then
-			if slot.member then
-				ShowMemberTooltip(slot)
-			else
-				GameTooltip:Hide()
-			end
-		end
+		SetTooltipMember(slot, slot.member, result)
 	end
 
 	local status, color = SearchPane.GetStatusText(result)

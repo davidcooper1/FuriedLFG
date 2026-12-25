@@ -133,6 +133,16 @@ export default async (S, run) => {
   hover(1, 3);
   step('expect FLFG_TIP:find("Dornan") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
   rename('Ashveil');
+  // A name in an expanded group has the same tooltip as its role icon, and clicks go through
+  hover(3, 2); step('secure FLFG_SLOT_TIP = FLFG_TIP');
+  step(`hover ${group(3)}.Details.Members[2].NameHover`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP == FLFG_SLOT_TIP and FLFG_TIP:find("Korr#1122") and true');
+  step(`shot ${path.join(shots, '2i-name-tooltip.png')}`);
+  step(`hover ${group(3)}.Details.Members[3].NameHover`); step('wait 0.4'); step(`secure ${tip}`);
+  step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and true');
+  step(`click ${group(3)}.Details.Members[3].NameHover`); step('wait 0.3');
+  step(`expect not ${group(3)}.Details:IsShown() and not GameTooltip:IsShown()`);
+  step(`click ${group(3)}`); step('wait 0.3');
   // Clicks on an icon go to the row
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
   step(`expect ${group(4)}.Details:IsShown()`);
