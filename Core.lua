@@ -28,6 +28,13 @@ function ns.Debug(...)
 	end
 end
 
+-- Calls a function and prints how long it took when debug output is on.
+function ns.Time(label, func, ...)
+	local start = debugprofilestop()
+	func(...)
+	ns.Debug(("%s took %.1f ms"):format(label, debugprofilestop() - start))
+end
+
 SLASH_FURIEDLFG1 = "/flfg"
 SlashCmdList.FURIEDLFG = function(input)
 	local command = strtrim(input or ""):lower()

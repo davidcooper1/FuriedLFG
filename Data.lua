@@ -20,13 +20,20 @@ local function IsSecret(value)
 end
 Data.IsSecret = IsSecret
 
+-- True while the game hides listings from addons.
+local function IsHidden()
+	return C_ChatInfo.InChatMessagingLockdown() == true
+end
+
 local function GetDungeonCategory()
 	return GROUP_FINDER_CATEGORY_ID_DUNGEONS
 end
 
 -- Season dungeons -----------------------------------------------------------
 
-local seasonDungeons
+local BEST_LIFETIME = 5 -- seconds before the best runs are read again
+
+local seasonDungeons, bestReadAt
 local byGroup = {}
 
 -- "Temple of Sethraliss" -> "ToS", "Murder Row" -> "MR".
@@ -56,7 +63,7 @@ end
 
 function Data.GetSeasonDungeons()
 	if not seasonDungeons or #seasonDungeons == 0 then
-		seasonDungeons = {}
+		seasonDungeons, bestReadAt = {}, nil
 		wipe(byGroup)
 		local category = GetDungeonCategory()
 		local filter = bit.bor(Enum.LFGListFilter.CurrentSeason, Enum.LFGListFilter.PvE)
@@ -79,8 +86,11 @@ function Data.GetSeasonDungeons()
 			end
 		end
 	end
-	for _, dungeon in ipairs(seasonDungeons) do
-		dungeon.best = dungeon.challengeID and GetBestLevel(dungeon.challengeID) or 0
+	if not bestReadAt or GetTime() - bestReadAt >= BEST_LIFETIME then
+		bestReadAt = GetTime()
+		for _, dungeon in ipairs(seasonDungeons) do
+			dungeon.best = dungeon.challengeID and GetBestLevel(dungeon.challengeID) or 0
+		end
 	end
 	return seasonDungeons
 end
@@ -134,6 +144,14 @@ end
 
 -- Search results ------------------------------------------------------------
 
+local activities = {} -- by ID; these do not change
+
+local function GetActivity(activityID)
+	local activity = activities[activityID] or C_LFGList.GetActivityInfoTable(activityID)
+	activities[activityID] = activity
+	return activity
+end
+
 local function ReadMembers(resultID, numMembers)
 	local members = {}
 	for index = 1, numMembers do
@@ -165,7 +183,7 @@ local function ReadResult(resultID)
 		return nil, "secret"
 	end
 	local activityID = info.activityIDs and info.activityIDs[1]
-	local activity = activityID and C_LFGList.GetActivityInfoTable(activityID)
+	local activity = activityID and GetActivity(activityID)
 	local members = ReadMembers(resultID, info.numMembers)
 	if not members then
 		return nil, "secret"
@@ -195,6 +213,7 @@ local function ReadResult(resultID)
 		requiredRating = info.requiredDungeonScore or 0,
 		requiredItemLevel = info.requiredItemLevel or 0,
 		age = info.age or 0,
+		listedAt = GetTime() - (info.age or 0),
 		numMembers = info.numMembers,
 		members = members,
 		counts = counts,
@@ -206,11 +225,42 @@ local function ReadResult(resultID)
 end
 Data.ReadResult = ReadResult
 
+-- Reading 100 groups takes several hundred calls, too many to repeat on every
+-- redraw. A group is read again when the game says that it changed.
+local knownResults = {}
+
+function Data.ForgetResult(resultID)
+	knownResults[resultID] = nil
+end
+
+function Data.ForgetResults()
+	wipe(knownResults)
+end
+
+local function GetResult(resultID)
+	local result, problem = knownResults[resultID], nil
+	if not result then
+		result, problem = ReadResult(resultID)
+		knownResults[resultID] = result
+	end
+	if result then
+		result.age = GetTime() - result.listedAt
+	end
+	return result, problem
+end
+
 function Data.GetResults()
+	if IsHidden() then
+		return nil, "secret"
+	end
+	-- The state of my own applications can change without an event.
+	for _, resultID in ipairs(C_LFGList.GetApplications() or {}) do
+		Data.ForgetResult(resultID)
+	end
 	local _, ids = C_LFGList.GetFilteredSearchResults()
 	local results = {}
 	for _, resultID in ipairs(ids or {}) do
-		local result, problem = ReadResult(resultID)
+		local result, problem = GetResult(resultID)
 		if problem then
 			return nil, problem
 		elseif result then

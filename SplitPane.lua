@@ -9,7 +9,7 @@ local addonName, ns = ...
 -- both. The two Blizzard panels stay shown underneath, because their search
 -- box and their Back, Edit, Delist and Auto Accept buttons are moved into the split pane and keep working as Blizzard wrote them.
 
-local UI, Data, Filters, Keys = ns.UI, ns.Data, ns.Filters, ns.Keys
+local UI, Data, Filters, Keys, Friends = ns.UI, ns.Data, ns.Filters, ns.Keys, ns.Friends
 local SearchPane, ApplicantPane, FilterPane, KeyForm = ns.SearchPane, ns.ApplicantPane, ns.FilterPane, ns.KeyForm
 
 local LEFT_WIDTH, RIGHT_WIDTH, GAP = 420, 354, 6
@@ -108,12 +108,16 @@ local function BorrowWidgets()
 	if KeyForm.IsOpen() then
 		local form = KeyForm.frame
 		Borrow(creation.Name, 20, function(box)
-			box:SetParent(form.NameAnchor)
+			if box:GetParent() ~= form.NameAnchor then
+				box:SetParent(form.NameAnchor)
+			end
 			box:SetPoint("LEFT")
 			box:SetPoint("RIGHT")
 		end)
 		Borrow(creation.Description, 20, function(box)
-			box:SetParent(form.DescriptionAnchor)
+			if box:GetParent() ~= form.DescriptionAnchor then
+				box:SetParent(form.DescriptionAnchor)
+			end
 			box:SetPoint("TOPLEFT")
 			box:SetWidth(form.DescriptionAnchor:GetWidth())
 			box.EditBox:SetWidth(form.DescriptionAnchor:GetWidth() - 18) -- as Blizzard does
@@ -190,6 +194,15 @@ local function Update()
 	BorrowWidgets()
 end
 
+-- Redraws only the first tab, at once.
+function ns.UpdateFirstTab()
+	if active then
+		ApplicantPane.Update()
+		UpdateTabs()
+		BorrowWidgets()
+	end
+end
+
 local function Deactivate()
 	if not active then
 		return
@@ -219,6 +232,7 @@ local function Evaluate()
 	if not active then
 		active = true
 		Keys.Request()
+		Friends.Prepare()
 		-- The suggestion list starts out shown until the search text first changes.
 		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
 	end
@@ -232,15 +246,28 @@ end
 
 -- Redraws soon, once for any number of calls. Listing updates arrive many
 -- times a second.
-local waiting = false
-function ns.Refresh()
+local waiting, waitingForAll = false, false
+local function RefreshSoon(all)
+	waitingForAll = waitingForAll or all
 	if not waiting then
 		waiting = true
 		C_Timer.After(REFRESH_DELAY, function()
-			waiting = false
-			Evaluate()
+			local everything = waitingForAll
+			waiting, waitingForAll = false, false
+			if everything then
+				Evaluate()
+			elseif active then
+				SearchPane.Update()
+				if FilterPane.frame:IsShown() then
+					FilterPane.Update()
+				end
+			end
 		end)
 	end
+end
+
+function ns.Refresh()
+	RefreshSoon(true)
 end
 
 function ns.IsSplitActive()
@@ -348,6 +375,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" and not C_LFGList.HasActiveEntryInfo() then
 		Data.ClearChosenRoles()
 	end
+	if event == "LFG_LIST_SEARCH_RESULT_UPDATED" or event == "LFG_LIST_APPLICATION_STATUS_UPDATED" then
+		Data.ForgetResult((...))
+	elseif event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" or event == "LFG_LIST_UPDATE_SEARCH_RESULTS" then
+		Data.ForgetResults()
+	end
 	if not active then
 		return
 	end
@@ -363,5 +395,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and panel ~= LFGListFrame.activePanel then
 		panel:GetScript("OnEvent")(panel, event, ...)
 	end
-	ns.Refresh()
+	-- Another group changed: the first tab stays as it is.
+	RefreshSoon(event ~= "LFG_LIST_SEARCH_RESULT_UPDATED")
 end)

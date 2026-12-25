@@ -135,7 +135,7 @@ function KeyForm.Select(key)
 		description:UpdateEnabledState()
 	end
 	UpdateMessage()
-	ns.Refresh()
+	ns.Time("the key page", ns.UpdateFirstTab)
 end
 
 -- Opens the page on my own key. Without one, no dungeon is selected.
@@ -146,6 +146,7 @@ function KeyForm.Open()
 	KeyForm.Select(Keys.GetOwnKey() or {})
 end
 
+-- The caller redraws the tab.
 function KeyForm.Close()
 	if form.key then
 		form.key = nil
@@ -153,7 +154,6 @@ function KeyForm.Close()
 		name:SetHistoryLines(0)
 		name.Instructions:SetText(LFG_LIST_ENTER_NAME)
 		form:Hide()
-		ns.Refresh()
 	end
 end
 
@@ -178,7 +178,10 @@ function KeyForm.Create(parent)
 	form:SetHeight(186)
 	UI.RowSkin(form)
 
-	form.Back = UI.ActionButton(form, BACK, 70, KeyForm.Close)
+	form.Back = UI.ActionButton(form, BACK, 70, function()
+		KeyForm.Close()
+		ns.UpdateFirstTab()
+	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")

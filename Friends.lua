@@ -12,8 +12,9 @@ local Data = ns.Data
 local Friends = {}
 ns.Friends = Friends
 
-local BNET_LIFETIME = 5 -- seconds before friends are read again
-local COMMUNITY_LIFETIME = 300
+local BNET_LIFETIME = 30 -- seconds before friends are read again
+local COMMUNITY_LIFETIME = 1800
+local MEMBERS_PER_FRAME = 25 -- of a community
 
 -- Colours of the names on the line of unmatched friends
 local COLORS = {
@@ -70,11 +71,13 @@ end
 -- Communities ---------------------------------------------------------------
 
 local communityMembers, communitiesReadAt = {}, nil
+local readNumber = 0
 local requested = {} -- communities whose member list was asked for
 
-local function ReadCommunity(club, members)
-	for _, memberID in ipairs(C_Club.GetClubMembers(club.clubId) or {}) do
-		local info = C_Club.GetMemberInfo(club.clubId, memberID)
+-- Adds some of a community's members, those from position first on.
+local function ReadMembers(club, first, members)
+	for index = first, math.min(first + MEMBERS_PER_FRAME - 1, #club.memberIDs) do
+		local info = C_Club.GetMemberInfo(club.clubId, club.memberIDs[index])
 		local key = info and not info.isSelf and GetKey(info.name)
 		if key and not members[key] then
 			local class = info.classID and C_CreatureInfo.GetClassInfo(info.classID)
@@ -83,8 +86,8 @@ local function ReadCommunity(club, members)
 	end
 end
 
--- Members of the player's character communities, by name and realm. Reads one
--- community per frame, because each can have a thousand members. The last
+-- Members of the player's character communities, by name and realm. Reads a
+-- few members per frame, because a community can have a thousand. The last
 -- complete list is used until then. The game loads a member list on request.
 local function GetCommunityMembers()
 	if communitiesReadAt and GetTime() - communitiesReadAt < COMMUNITY_LIFETIME then
@@ -101,10 +104,22 @@ local function GetCommunityMembers()
 			end
 		end
 	end
+	readNumber = readNumber + 1
+	local number = readNumber
+	local club, first
 	local function ReadNext()
-		local club = table.remove(clubs)
+		if number ~= readNumber then
+			return -- a newer read has started
+		end
+		if not club or first > #club.memberIDs then
+			club, first = table.remove(clubs), 1
+			if club then
+				club.memberIDs = C_Club.GetClubMembers(club.clubId) or {}
+			end
+		end
 		if club then
-			ReadCommunity(club, members)
+			ReadMembers(club, first, members)
+			first = first + MEMBERS_PER_FRAME
 			C_Timer.After(0, ReadNext)
 		else
 			communityMembers = members
@@ -115,6 +130,12 @@ local function GetCommunityMembers()
 		C_Timer.After(0, ReadNext)
 	end
 	return communityMembers
+end
+
+-- Starts reading the communities, so that they are there when a group is
+-- expanded.
+function Friends.Prepare()
+	GetCommunityMembers()
 end
 
 -- Matching ------------------------------------------------------------------
@@ -248,7 +269,7 @@ eventFrame:SetScript("OnEvent", function(_, _, clubID)
 		requested[clubID] = nil
 		communitiesReadAt = nil
 		if ns.IsSplitActive() then
-			ns.Refresh()
+			Friends.Prepare() -- redraws when it is done
 		end
 	end
 end)

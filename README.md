@@ -2,13 +2,13 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.6.1)
+## Current state (v0.6.2)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
 - **Split pane for Dungeons.** The Group Finder window is widened, and search results and applicants are shown side by side where Blizzard shows either the search panel or the applicant list. Other categories keep Blizzard's panels.
   - Left: Blizzard's own search box, the active filters as removable chips, sorting (Newest, Rating, Fullest) and the results. Each result shows its five role spots in class colours, the leader's rating and its age. Click a result to see its members, sign up, and see the required rating or item level if the leader set one.
-  - Friends in an expanded group and among the applicants have Blizzard's friend icon in front of their name: blue for Battle.net friends (the tooltip shows their Battle.net name) and WoW friends, green for guild members, yellow for members of your communities. The first of these that fits counts. Players are matched on name, realm and class. Friends the game reports without a match are named on a line under the players. With `/flfg debug` on, expanding a group prints its names as the game returns them.
+  - Friends in an expanded group and among the applicants have Blizzard's friend icon in front of their name: blue for Battle.net friends (the tooltip shows their Battle.net name) and WoW friends, green for guild members, yellow for members of your communities. The first of these that fits counts. Players are matched on name, realm and class. Friends the game reports without a match are named on a line under the players. With `/flfg debug` on, expanding a group prints its names as the game returns them, and how long the redraw took.
   - Right, first tab: the listing with its open roles, **Edit** and **Delist**, and the applicants. The class-coloured icon is the role they would join as; the small role buttons are other roles they offered, and clicking one switches the role. People who applied together are one entry. People without an open spot are last.
   - While not listed, the first tab is called **Find a key**. Its first row, **List a key?**, shows your own key and opens the page to list one. Your sign-ups are below it. To list something other than a Mythic+ key, go back and use Blizzard's **Start a Group**.
   - **List a key**, which is also what the tab is called while the page is open: **Back** and **List Group**, then dungeon, playstyle, title and description, and below them the keys of the group with yours, highest first. It opens on your own key, or with no dungeon selected if you have none; click another key, or pick any season dungeon from the menu. You need to lead the group. Title and description are Blizzard's own fields, because the game does not let addons write in them. The game fills in the title for your own key. For another key the title is in the field's history: click the field and press the up arrow, or type it. What you typed stays when you change the key, with a warning if the title does not have the key's level.
@@ -37,6 +37,6 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `Friends.lua`: matches friends, guild and community members to the players in a group.
 - `SearchPane.lua`, `ApplicantPane.lua`, `FilterPane.lua`: the left pane and the two tabs on the right.
 - `SplitPane.lua`: shows the split pane, sizes the window and moves Blizzard's search box and buttons into it.
-- `tools/sim`: made-up groups and a click-through test for the UI simulator. Not packaged.
+- `tools/sim`: made-up groups and a click-through test for the UI simulator, and `lag.mjs`, which counts the game calls each click makes with 100 groups. Not packaged.
 - `.github/workflows/draft-release.yml`: drafts a GitHub release for the TOC version on every push to `main`.
 - `.pkgmeta`: CurseForge packaging.

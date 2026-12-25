@@ -18,6 +18,7 @@ local MAX_CHIPS = 12
 
 local pane
 local results = {}
+local shownResults = {} -- after filtering, in order
 local problem
 local expandedID
 
@@ -189,7 +190,8 @@ local function CreateRow(row)
 			Friends.Read(self.data)
 			Friends.PrintNames(self.data)
 		end
-		ns.Refresh()
+		-- Nothing else changes, so there is no need to read the groups again.
+		ns.Time("expanding", pane.List.SetRows, pane.List, shownResults)
 	end)
 end
 
@@ -380,6 +382,7 @@ function SearchPane.Update()
 		end
 	end
 	local shown = Filters.Apply(results)
+	shownResults = shown
 
 	UpdateChips()
 	UpdateSummary(#shown, #results)
