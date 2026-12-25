@@ -2,6 +2,9 @@
 # files) plus the license.
 package-as: FuriedLFG
 
+externals:
+  Libs/LibKeystone: https://github.com/BigWigsMods/LibKeystone.git/LibKeystone
+
 ignore:
   - README.md
   - tools

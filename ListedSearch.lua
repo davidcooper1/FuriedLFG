@@ -45,7 +45,9 @@ end
 local browsing = false
 
 local function OnSearchPanelShow()
-	browsing = IsListedNonLeader()
+	-- The split pane also shows this panel underneath itself while the applicant
+	-- list is the active one. That is not browsing.
+	browsing = IsListedNonLeader() and LFGListFrame.activePanel == LFGListFrame.SearchPanel
 end
 
 local function StopBrowsing()

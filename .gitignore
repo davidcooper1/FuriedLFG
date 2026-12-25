@@ -1,2 +1,4 @@
 __pycache__/
 *.pyc
+# Fetched by the packager (.pkgmeta), not kept in this repository
+Libs/LibKeystone/
