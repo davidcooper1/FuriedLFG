@@ -102,7 +102,7 @@ end
 
 -- Changes the key of the listing. Must run from a click: the game only fills
 -- in a title then.
-function KeyForm.Select(key)
+function KeyForm.Select(key, keepTitle)
 	local name, description = GetFields()
 	form.key = key
 	-- Blizzard's fields look these up two levels above them.
@@ -110,7 +110,9 @@ function KeyForm.Select(key)
 	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
-	UpdateTitle(key)
+	if not keepTitle then
+		UpdateTitle(key)
+	end
 	if name:GetParent() == form.NameAnchor then
 		name:UpdateEnabledState()
 		description:UpdateEnabledState()
@@ -121,11 +123,18 @@ end
 
 -- Opens the page on my own key. Without one, no dungeon is selected.
 function KeyForm.Open()
-	C_LFGList.ClearCreationTextFields()
+	local key = Keys.GetOwnKey() or {}
+	-- After Start a Group, Blizzard's form has just filled in the title of my
+	-- key. It has to stay: the game ignores a second try in the same click.
+	local hasTitle = ns.IsStartingGroup() and key.isOwn
+		and LFGListFrame.EntryCreation.selectedActivity == key.activityID
+	if not hasTitle then
+		C_LFGList.ClearCreationTextFields()
+	end
 	titleEdited = false
 	form.NotKey:SetShown(ns.IsStartingGroup())
 	form:Show()
-	KeyForm.Select(Keys.GetOwnKey() or {})
+	KeyForm.Select(key, hasTitle)
 end
 
 -- The caller redraws the tab.

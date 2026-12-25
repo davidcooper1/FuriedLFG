@@ -249,7 +249,10 @@ export default async (S, run) => {
   step(`click ${form}.Back`); step('wait 0.3');
   step('secure C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = FLFG_OWNED');
 
-  // Start a Group opens the page on my own key, and searches
+  // Start a Group opens the page on my own key, and searches. The simulator plays press, release and click at once.
+  secure(`local function Reset() FLFG_DEMO.used = false end
+    LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseDown", Reset) LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseUp", Reset)`);
+  step('secure FLFG_DEMO.oneCall = true FLFG_DEMO.used = false');
   step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible()`);
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
@@ -262,6 +265,7 @@ export default async (S, run) => {
   shot('12-start-group.png');
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1002');
+  step('secure FLFG_DEMO.oneCall = false');
   // Back closes the page; List a key? opens it again
   step(`click ${form}.Back`); step('wait 0.3');
   step(`expect not ${form}:IsShown()`);
@@ -280,6 +284,12 @@ export default async (S, run) => {
   visible(name);
   shot('13-not-a-key.png');
   step('click LFGListFrame.EntryCreation.CancelButton'); step('wait 0.2');
+  // A second time: Blizzard's form keeps its data, but fills in the title again
+  step('secure FLFG_DEMO.oneCall = true FLFG_DEMO.used = false');
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 1');
+  step(`expect ${name}:GetText() == "+13" and ${form}.key.isOwn and ${NS}.Search.Count:GetText() == "12 groups"`);
+  step('secure FLFG_DEMO.oneCall = false');
+  step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   // The search pane's Back button leaves it too, also from the filters
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
   step(`click ${NS}.FilterTab`); step('wait 0.2');

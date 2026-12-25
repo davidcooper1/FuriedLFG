@@ -118,12 +118,26 @@ function L.IsPlayerAuthenticatedForLFG() return true end
 function L.ListingUsesEndgameEditRestrictions() return false end
 function L.GetAvailableRoles() return true, false, true end
 
+-- In game, a restricted call from an addon seems to do nothing if there was one
+-- before it in the same press or release of the mouse, also one from Blizzard.
+-- The test resets this for each.
+-- Runs as the game, so that what one call notes down does not taint the next.
+function demo.Call(code, fromGame)
+	if demo.oneCall and demo.used and not fromGame then
+		demo.refused = (demo.refused or 0) + 1
+	else
+		demo.used = true
+		FLFG_SECURE(code)
+	end
+end
+local function Call(code)
+	FLFG_SECURE(("FLFG_DEMO.Call(%q, %s)"):format(code, tostring(issecure())))
+end
+
 -- The simulator refuses the real one from an addon. Another published addon
 -- calls it in game, so this assumes that it works: "+13" for the own key.
 function L.SetEntryTitle(activityID)
-	demo.titleCalls = (demo.titleCalls or 0) + 1
-	demo.titleTime = GetTime()
-	FLFG_SECURE(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
+	Call(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
 end
 function L.ClearCreationTextFields()
 	FLFG_SECURE('LFGListFrame.EntryCreation.Name:SetText("") LFGListFrame.EntryCreation.Description.EditBox:SetText("")')
@@ -140,18 +154,16 @@ function L.GetAdvancedFilter()
 end
 function L.SaveAdvancedFilter(new) filter = CopyTable(new) end
 
--- In game, a search in the same click as the title never started.
-function L.Search(...)
-	if demo.titleTime == GetTime() then
-		demo.refused = (demo.refused or 0) + 1
-		return
-	end
-	demo.searchArgs = { ... }
+function demo.Search()
 	demo.searches = (demo.searches or 0) + 1
 	C_Timer.After(0.4, function()
 		demo.searched = true
 		FLFG_FIRE("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 	end)
+end
+function L.Search(...)
+	demo.searchArgs = { ... }
+	Call("FLFG_DEMO.Search()")
 end
 local function Ids()
 	local ids = {}
