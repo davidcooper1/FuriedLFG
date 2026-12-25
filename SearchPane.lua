@@ -158,9 +158,7 @@ end
 -- Tooltip of a filled role slot: who it is, and their Raider.IO lines.
 local function ShowMemberTooltip(slot)
 	local member, result = slot.member, slot:GetParent().data
-	if result.friends > 0 then
-		Friends.Read(result)
-	end
+	Friends.Read(result) -- for the realms of friends, guild and community members
 	local spec = strtrim((member.spec or "") .. " " .. (member.className or ""))
 	local fullName = GetFullName(result, member)
 	GameTooltip:SetOwner(slot, "ANCHOR_RIGHT")

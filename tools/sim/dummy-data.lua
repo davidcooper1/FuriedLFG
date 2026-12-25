@@ -187,7 +187,7 @@ function L.GetSearchResultFriends(id)
 end
 -- Raider.IO: Ashveil is on one realm, Brannoch and Dornan on two, Maeve on none. Notes every
 -- character it does not have, like the real one.
-local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Brannoch-Area52"] = 1200, ["Tindle-Stormrage"] = 1985, ["Ashveil-Dalaran"] = 2590, ["Dornan-Illidan"] = 2100, ["Dornan-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
+local ON_RAIDERIO = { ["Brannoch-Illidan"] = 3011, ["Brannoch-Area52"] = 1200, ["Tindle-Stormrage"] = 1985, ["Ashveil-Dalaran"] = 2590, ["Vexley-Stormrage"] = 2222, ["Vexley-Illidan"] = 1111, ["Brakka-Area52"] = 1900, ["Dornan-Illidan"] = 2100, ["Dornan-Area52"] = 2400, ["Vexira-Zul'jin"] = 2766, ["Yselle-Stormrage"] = 2811 }
 RaiderIO_MissingCharacters = {}
 demo.lookups = 0
 RaiderIO = {
@@ -251,16 +251,21 @@ function C_BattleNet.GetFriendGameAccountInfo(friendIndex)
 	return { clientProgram = BNET_CLIENT_WOW, wowProjectID = WOW_PROJECT_ID, characterName = "Korrash", realmName = "Illidan", classFilename = "EVOKER" }
 end
 function GetNormalizedRealmName() return "Stormrage" end
-function C_Club.GetSubscribedClubs() return { { clubId = 1, name = "Weekend Keys", clubType = Enum.ClubType.Character } } end
-function C_Club.AreMembersReady() return demo.membersReady or false end
+function C_Club.GetSubscribedClubs() return { { clubId = 2, name = "Guild", clubType = Enum.ClubType.Guild }, { clubId = 1, name = "Weekend Keys", clubType = Enum.ClubType.Character } } end
+demo.membersReady = {}
+function C_Club.AreMembersReady(clubID) return demo.membersReady[clubID] or false end
 function C_Club.FocusMembers(clubID)
-	C_Timer.After(0.1, function() demo.membersReady = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
+	C_Timer.After(0.1, function() demo.membersReady[clubID] = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
 end
-function C_Club.GetClubMembers() return demo.membersReady and { 1, 2, 3 } or {} end
-function C_Club.GetMemberInfo(_, id)
+function C_Club.GetClubMembers(clubID) return demo.membersReady[clubID] and { 1, 2, 3 } or {} end
+function C_Club.GetMemberInfo(clubID, id)
+	if clubID == 2 then
+		-- Vexley is on the player's own realm.
+		return ({ { name = "Me", isSelf = true }, { name = "Vexley", classID = 4, isSelf = false }, { name = "Brakka-Area52", classID = 6, isSelf = false } })[id]
+	end
 	return ({ { name = "Me", isSelf = true }, { name = "Dornan-Area52", classID = 9, isSelf = false }, { name = "Ironhide-Tichondrius", classID = 1, isSelf = false } })[id]
 end
-function C_CreatureInfo.GetClassInfo(id) return ({ [1] = { classFile = "WARRIOR", classID = 1 }, [9] = { classFile = "WARLOCK", classID = 9 } })[id] end
+function C_CreatureInfo.GetClassInfo(id) return ({ [1] = { classFile = "WARRIOR", classID = 1 }, [6] = { classFile = "DEATHKNIGHT", classID = 6 }, [4] = { classFile = "ROGUE", classID = 4 }, [9] = { classFile = "WARLOCK", classID = 9 } })[id] end
 
 function L.GetApplications() return CopyTable(demo.applications) end
 function L.GetNumApplications() return #demo.applications, #demo.applications end

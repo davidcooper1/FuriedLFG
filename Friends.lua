@@ -97,7 +97,8 @@ local quickJoinGroups, quickJoinReadAt
 -- How the player knows someone, in the order of Blizzard's Quick Join list.
 local function ReadPerson(guid, clubID)
 	local _, class, _, _, _, name, realm = GetPlayerInfoByGUID(guid)
-	local short, full = Split(name, realm)
+	-- No realm means the player's own.
+	local short, full = Split(name, realm ~= "" and realm or GetNormalizedRealmName())
 	local person = { short = short, full = full, class = class, name = name }
 	local account = C_BattleNet.GetAccountInfoByGUID(guid)
 	if account then
@@ -145,8 +146,11 @@ function Friends.GetQuickJoinGroups()
 	return quickJoinGroups, true
 end
 
--- Communities ---------------------------------------------------------------
+-- Guild and communities -----------------------------------------------------
 
+-- The guild is a community to the game as well. Its members are only used for
+-- their realm: the game itself says who in a group is in the guild.
+local guildID
 local communityMembers = {} -- by community ID, then by name
 local queue -- communities still to read in this session
 local waitingFor -- community whose member list was asked for
@@ -203,7 +207,7 @@ function Friends.ReadNextCommunity()
 	end)
 end
 
--- Starts reading the player's character communities, so that they are there
+-- Starts reading the player's guild and character communities, so that they are there
 -- when a group is expanded.
 function Friends.Prepare()
 	if queue then
@@ -213,7 +217,12 @@ function Friends.Prepare()
 	for _, club in ipairs(C_Club.GetSubscribedClubs() or {}) do
 		if club.clubType == Enum.ClubType.Character then
 			tinsert(queue, club.clubId)
+		elseif club.clubType == Enum.ClubType.Guild then
+			guildID = club.clubId
 		end
+	end
+	if guildID then
+		tinsert(queue, guildID) -- the last one is read first
 	end
 	Friends.ReadNextCommunity()
 end
@@ -244,14 +253,33 @@ end
 -- Name and class must fit, and the realm if it is known: the game does not say
 -- which groups have community members, so any stranger is compared.
 local function IsInCommunity(short, full, class)
-	for _, members in pairs(communityMembers) do
-		for _, character in ipairs(members[short] or {}) do
+	for clubID, members in pairs(communityMembers) do
+		for _, character in ipairs(clubID ~= guildID and members[short] or {}) do
 			if character.class == class and (not full or character.full == full) then
 				return true
 			end
 		end
 	end
 	return false
+end
+
+-- "Name-Realm" of a guild or else a community member with this name and class.
+-- Nothing if there are several, on different realms.
+local function FindFullName(short, class, isInGuild)
+	local found
+	for clubID, members in pairs(communityMembers) do
+		if (clubID == guildID) == isInGuild then
+			for _, character in ipairs(members[short] or {}) do
+				if character.class == class and character.full ~= found then
+					if found then
+						return nil
+					end
+					found = character.full
+				end
+			end
+		end
+	end
+	return found
 end
 
 -- Sets member.friend for the friends among a result's members, and
@@ -310,6 +338,13 @@ function Friends.Read(result)
 				member.friend = { kind = "guild" }
 			elseif IsInCommunity(short, full, member.class) then
 				member.friend = { kind = "community" }
+			end
+			if member.friend and not member.fullName then
+				local listed = Find(character, short, full, nil, exact) or Find(guild, short, full, nil, exact)
+				local isInGuild = member.friend.kind == "guild" or guild[short] ~= nil
+				member.fullName = full or listed and listed.full
+					or isInGuild and FindFullName(short, member.class, true)
+					or FindFullName(short, member.class, false)
 			end
 			if member.friend and member.friend.kind ~= "community" then
 				matchedNames[short] = true

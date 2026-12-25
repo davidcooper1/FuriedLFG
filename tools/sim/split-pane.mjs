@@ -100,6 +100,14 @@ export default async (S, run) => {
   step(`shot ${path.join(shots, '2e-raiderio.png')}`);
   hover(4, 3);
   step('expect FLFG_TIP:find("Tindle%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  // So are those of guild and community members, from the member lists
+  hover(3, 3);
+  step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  step(`shot ${path.join(shots, '2f-guild-tooltip.png')}`);
+  hover(3, 1);
+  step('expect FLFG_TIP:find("Brakka%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  hover(3, 4);
+  step('expect FLFG_TIP:find("Dornan%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   step('expect FLFG_DEMO.lookups == 0');
   // Without a realm: one match, several, and no name at all
   hover(1, 3);
@@ -111,8 +119,11 @@ export default async (S, run) => {
   step(`expect not ${group(1)}.Slots[4]:IsMouseMotionEnabled()`);
   hover(1, 3);
   step('expect FLFG_DEMO.lookups == FLFG_BEFORE');
-  hover(3, 4);
+  const rename = (name) => { step(`secure FLFG_DEMO.results[1].members[3].name = "${name}" FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 1)`); step('wait 0.3'); };
+  rename('Dornan'); // not the community's Dornan, who has another class
+  hover(1, 3);
   step('expect FLFG_TIP:find("Dornan") and FLFG_TIP:find("Several players") and not FLFG_TIP:find("Score")');
+  rename('Ashveil');
   // Clicks on an icon go to the row
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
   step(`expect ${group(4)}.Details:IsShown()`);
