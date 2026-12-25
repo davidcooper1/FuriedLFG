@@ -212,6 +212,7 @@ local function Deactivate()
 	KeyForm.Close()
 	ReturnBorrowed()
 	Filters.pendingSearch = nil
+	LFGListFrame.SearchPanel.SearchBox:SetHistoryLines(0)
 	for _, panel in ipairs({ LFGListFrame.SearchPanel, LFGListFrame.ApplicationViewer }) do
 		if panel ~= LFGListFrame.activePanel then
 			panel:Hide()

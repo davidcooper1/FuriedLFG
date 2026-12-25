@@ -2,7 +2,7 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.6.4)
+## Current state (v0.6.5)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
@@ -14,7 +14,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
   - **List a key**, which is also what the tab is called while the page is open: **Back** and **List Group**, then dungeon, playstyle, title and description, and below them the keys of the group with yours, highest first. It opens on your own key, or with no dungeon selected if you have none; click another key, or pick any season dungeon from the menu. You need to lead the group. Title and description are Blizzard's own fields, because the game does not let addons write in them. The game fills in the title for your own key. For another key the title is in the field's history: click the field and press the up arrow, or type it. What you typed stays when you change the key, with a warning if the title does not have the key's level.
   - Party members' keys come from [LibKeystone](https://github.com/BigWigsMods/LibKeystone): a key is known if they run an addon that includes it, such as BigWigs. Without an authenticator on the account, the game only lets you list your own key.
   - Right, second tab: the filters. Dungeons, party spots, leader rating, playstyle, difficulty and "no other of my class" are Blizzard's own advanced filter, saved with the game and sent with each search. "2 or 3 DPS spots open", "hide flagged leavers", "friends first" and sorting are local. Filters apply to the current results at once; **Search**, the refresh button next to the search box, or Enter in the box asks the server for new ones.
-  - Presets: **Weekly vault** (10-14) and **Push keys** (lowest completed key + 1, up to the higher of lowest + 2 and highest + 1). The game does not let addons write in the search box, so a preset shows the range to type there; Enter searches.
+  - Presets: **Weekly vault** (10-14) and **Push keys** (lowest completed key + 1, up to the higher of lowest + 2 and highest + 1). The game does not let addons write in the search box, so a preset puts the range in the box's history: click the box, press Up, then Enter.
   - While listing data is secret (an active key, a PvP match or a boss fight) the panes say that it is hidden.
 
 ## Commands

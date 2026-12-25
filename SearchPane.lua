@@ -38,9 +38,10 @@ function SearchPane.IsSearching()
 	return GetSearchPanel().searching
 end
 
--- Shows a preset's key range to type in the search box. Addons must not focus
--- that box: the game may then block the player's own typing in it. If the range is
--- already typed there, searches right away.
+-- Puts a preset's key range in the search box's history, where the up arrow
+-- fills it in, and says so. Addons cannot write in that box and must not focus it:
+-- the game may then block the player's own typing in it. If the range is already
+-- there, searches right away.
 function SearchPane.SearchForKeys(range)
 	local box = GetSearchPanel().SearchBox
 	if box:GetText() == range then
@@ -48,6 +49,13 @@ function SearchPane.SearchForKeys(range)
 		SearchPane.Search()
 		return
 	end
+	box:SetHistoryLines(1)
+	box:ClearHistory()
+	box:AddHistoryLine(range)
+	-- Without suggestions Blizzard's handler for the up arrow looks for one
+	-- before the first, and fails on what is not there.
+	local suggestions = GetSearchPanel().AutoCompleteFrame.Results
+	suggestions[0] = suggestions[0] or {}
 	Filters.pendingSearch = range
 	ns.Refresh()
 end
@@ -391,7 +399,7 @@ function SearchPane.Update()
 
 	local pending = Filters.pendingSearch
 	pane.Hint:SetShown(pending ~= nil)
-	pane.Hint.Text:SetText(pending and ("Click the search box, type |cffffd100%s|r and press Enter."):format(pending) or "")
+	pane.Hint.Text:SetText(pending and ("Click the search box, press Up for |cffffd100%s|r, then Enter."):format(pending) or "")
 end
 
 function SearchPane.OnSearchStarted()
