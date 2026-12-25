@@ -2,7 +2,7 @@
 
 A retail World of Warcraft addon that adds improvements to the Group Finder (LFG) system.
 
-## Current state (v0.7.8)
+## Current state (v0.7.9)
 
 - The addon loads, keeps an account-wide `FuriedLFGDB` saved variable and adds the `/flfg` slash command.
 - Group members who are not the leader can browse groups while their group is listed: the listing panel shows **Browse Groups** and the search panel shows **Back to Group**, as they do for the leader. Sign Up stays disabled for non-leaders. The group list stays open while browsing, instead of being swapped back to the applicant list when the listing updates. With `/flfg debug` on, failed searches and results received while listed as a non-leader are printed to chat.
@@ -40,6 +40,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `RaiderIO.lua`: looks up players in the Raider.IO addon. `Realms.lua` has the realm names of each region, from LibRealmInfo (zlib license).
 - `SearchPane.lua`, `ApplicantPane.lua`, `FilterPane.lua`: the left pane and the two tabs on the right.
 - `SplitPane.lua`: shows the split pane, sizes the window and moves Blizzard's search box and buttons into it.
+- `Media/Icon.tga`: the icon shown in the AddOn list. `tools/icon/make_icon.py` draws it, and the larger PNGs for CurseForge (needs numpy and Pillow; not packaged).
 - `tools/sim`: made-up groups and a click-through test for the UI simulator, and `lag.mjs`, which counts the game calls each click makes with 100 groups. Not packaged.
 - `.github/workflows/draft-release.yml`: drafts a GitHub release for the TOC version on every push to `main`.
 - `.pkgmeta`: CurseForge packaging.
