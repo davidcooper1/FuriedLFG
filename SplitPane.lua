@@ -22,6 +22,10 @@ local REFRESH_DELAY = 0.1
 
 local split
 local active = false
+-- Start a Group was clicked for Dungeons. Blizzard's listing form is the active
+-- panel then, and the split pane covers it. Changing the active panel from here
+-- instead would taint it, and with it Blizzard's form the next time.
+local startingGroup = false
 
 -- Blizzard widgets on the split pane ----------------------------------------
 
@@ -147,6 +151,8 @@ local function GetWantedCategory()
 	local lfg = LFGListFrame
 	if lfg.activePanel == lfg.SearchPanel then
 		return lfg.SearchPanel.categoryID
+	elseif lfg.activePanel == lfg.EntryCreation then
+		return startingGroup and GROUP_FINDER_CATEGORY_ID_DUNGEONS or nil
 	elseif lfg.activePanel == lfg.ApplicationViewer then
 		local listing, problem = Data.GetListing()
 		if listing then
@@ -279,6 +285,38 @@ local function ShowTab(filters)
 	Evaluate()
 end
 
+-- Start a Group -------------------------------------------------------------
+
+function ns.IsStartingGroup()
+	return startingGroup
+end
+
+-- Runs after Blizzard's own click handler, in the same click.
+local function OnStartGroupClick()
+	local lfg = LFGListFrame
+	if lfg.activePanel ~= lfg.EntryCreation
+		or lfg.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		return
+	end
+	startingGroup = true
+	lfg.EntryCreation.Name:ClearFocus()
+	ShowTab(false)
+	KeyForm.Open()
+	SearchPane.Search()
+end
+
+local function OnSetActivePanel()
+	startingGroup = false
+	Evaluate()
+end
+
+-- Uncovers Blizzard's listing form, for groups that are not for a key.
+function ns.ShowBlizzardForm()
+	startingGroup = false
+	Evaluate()
+	LFGListEntryCreation_UpdateValidState(LFGListFrame.EntryCreation)
+end
+
 -- Setup ---------------------------------------------------------------------
 
 local function CreateSplit()
@@ -353,7 +391,8 @@ local function Install()
 		return
 	end
 	CreateSplit()
-	hooksecurefunc("LFGListFrame_SetActivePanel", Evaluate)
+	hooksecurefunc("LFGListFrame_SetActivePanel", OnSetActivePanel)
+	LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnClick", OnStartGroupClick)
 	hooksecurefunc("LFGListSearchPanel_DoSearch", SearchPane.OnSearchStarted)
 	-- Sets the window back to the base width on every tab change.
 	hooksecurefunc("PVEFrame_ShowFrame", Evaluate)

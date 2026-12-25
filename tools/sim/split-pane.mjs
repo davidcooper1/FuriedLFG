@@ -249,13 +249,56 @@ export default async (S, run) => {
   step(`click ${form}.Back`); step('wait 0.3');
   step('secure C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = FLFG_OWNED');
 
-  // Blizzard's own form still works from its own button
+  // Start a Group opens the page on my own key, and searches
   step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible()`);
+  step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
-  step('expect LFGListFrame.activePanel == LFGListFrame.EntryCreation');
+  visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.NotKey`);
+  step(`expect ${NS}.ApplicantTab:GetText() == "List a key" and ${form}.key.isOwn and ${name}:GetText() == "+13" and not ${name}:HasFocus()`);
+  step('wait 1');
+  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1');
+  shot('12-start-group.png');
+  step(`click ${form}.List`); step('wait 0.2');
+  step('expect FLFG_DEMO.created.activityIDs[1] == 1002');
+  // Back closes the page; List a key? opens it again
+  step(`click ${form}.Back`); step('wait 0.3');
+  step(`expect not ${form}:IsShown()`);
+  step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
+  visible(`${form}.NotKey`);
+  // Without the lead, the page says so
+  step('secure FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function() return false end');
+  step(`click ${key(13)}`); step('wait 0.2');
+  step(`expect ${form}.Message:GetText() == LFG_LIST_NOT_LEADER`);
+  step('secure UnitIsGroupLeader = FLFG_IS_LEADER');
+  // Blizzard's form is behind the page, with its own fields back
+  step(`click ${form}.NotKey`); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation and not LFGListFrame.SearchPanel:IsShown()`);
+  step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and ${name}:GetText() == ""`);
+  step('expect math.abs(PVEFrame:GetWidth() - PVE_FRAME_BASE_WIDTH) < 1');
   visible(name);
+  shot('13-not-a-key.png');
+  step('click LFGListFrame.EntryCreation.CancelButton'); step('wait 0.2');
+  // The search pane's Back button leaves it too, also from the filters
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  step(`click ${NS}.FilterTab`); step('wait 0.2');
+  step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.CategorySelection:IsVisible()`);
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  visible(`${form}.List`);
+  // Listing from it shows the applicants, and delisting goes back to Blizzard's menu
+  step('secure FLFG_DEMO.List()'); step('wait 0.5');
+  step(`expect LFGListFrame.activePanel == LFGListFrame.ApplicationViewer and ${NS}:IsVisible() and not ${form}:IsShown()`);
+  step('click LFGListFrame.ApplicationViewer.RemoveEntryButton'); step('wait 0.5');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.CategorySelection:IsVisible()`);
+  // Other categories keep Blizzard's form
+  step('secure FLFG_CATEGORIES = C_LFGList.GetAvailableCategories C_LFGList.GetAvailableCategories = function() return { 2, 3 } end');
+  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 3, C_LFGList.GetLfgCategoryInfo(3).separateRecommended and 1 or 0)');
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation`);
   step('click LFGListFrame.EntryCreation.CancelButton');
+  step('secure C_LFGList.GetAvailableCategories = FLFG_CATEGORIES');
+  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 2, 0)');
   step('click LFGListFrame.CategorySelection.FindGroupButton'); step('wait 1');
   visible(NS);
 

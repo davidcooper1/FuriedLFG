@@ -123,6 +123,7 @@ end
 function KeyForm.Open()
 	C_LFGList.ClearCreationTextFields()
 	titleEdited = false
+	form.NotKey:SetShown(ns.IsStartingGroup())
 	form:Show()
 	KeyForm.Select(Keys.GetOwnKey() or {})
 end
@@ -133,6 +134,15 @@ function KeyForm.Close()
 		form.key = nil
 		form:Hide()
 	end
+end
+
+-- Leaves the page for Blizzard's form. A title that was filled in for my key
+-- does not fit there; what the player typed stays.
+local function OpenBlizzardForm()
+	if not titleEdited then
+		C_LFGList.ClearCreationTextFields()
+	end
+	ns.ShowBlizzardForm()
 end
 
 -- The game refused the listing after all.
@@ -161,6 +171,11 @@ function KeyForm.Create(parent)
 		ns.UpdateFirstTab()
 	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
+
+	-- For normal, heroic and mythic dungeons. Only after Start a Group, because
+	-- Blizzard's form is then already open, behind the split pane.
+	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
+	form.NotKey:SetPoint("LEFT", form.Back, "RIGHT", 4, 0)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
