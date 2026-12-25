@@ -151,16 +151,7 @@ export default async (S, run) => {
   step(`expect ${group(4)}.Details:IsShown()`);
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
 
-  // Debug output has the leader's faction number
-  step(`lua FuriedLFGDB.debug = true; FuriedLFGDB.log = {}`);
-  step(`click ${group(2)}`);
-  step(`expect table.concat(FuriedLFGDB.log):find("faction number: 0 cross%-faction: true my faction: Alliance")`);
-  step(`click ${group(2)}`);
-  step('lua FuriedLFGDB.debug = false');
-
-  // The opposing faction's symbol, and the description as the tooltip
-  step(`expect UnitFactionGroup("player") == "Alliance" and ${group(2)}.Faction:IsShown() and not ${group(1)}.Faction:IsShown() and not ${group(4)}.Faction:IsShown()`);
-  step(`expect ${group(2)}.Title:GetRight() <= ${group(2)}.Faction:GetLeft()`);
+  // The description as the tooltip
   step(`hover ${group(2)}`); step('wait 0.2');
   step(`expect GameTooltip:IsOwned(${group(2)}) and GameTooltipTextLeft1:GetText():find("^Bring a kick") and true`);
   step(`shot ${path.join(shots, '2k-description.png')}`);

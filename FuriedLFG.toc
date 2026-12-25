@@ -2,7 +2,7 @@
 ## Title: Furied LFG
 ## Notes: Improvements to the Group Finder (LFG) system.
 ## Author: davidcooper1
-## Version: 0.7.18
+## Version: 0.7.19
 ## SavedVariables: FuriedLFGDB
 ## IconTexture: Interface\AddOns\FuriedLFG\Media\Icon.tga
 ## Category: User Interface

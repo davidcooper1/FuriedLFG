@@ -269,20 +269,6 @@ local function ShowDescription(row)
 	end
 end
 
--- The symbol of the leader's faction, if it is not mine.
-local FACTION_ATLAS = { Horde = "HordeSymbol", Alliance = "AllianceSymbol" }
-local function SetFaction(row, faction)
-	local own = UnitFactionGroup("player")
-	local atlas = FACTION_ATLAS[own] and faction ~= own and FACTION_ATLAS[faction]
-	row.Faction:SetShown(atlas and true or false)
-	if atlas then
-		row.Faction:SetAtlas(atlas)
-	end
-	for _, text in ipairs({ row.Title, row.Sub }) do
-		text:SetPoint("RIGHT", row.Slots[1], "LEFT", atlas and -26 or -8, 0)
-	end
-end
-
 local function CreateRow(row)
 	UI.RowSkin(row, true)
 	row.Art = UI.DungeonIcon(row, 34)
@@ -302,10 +288,6 @@ local function CreateRow(row)
 		AddMemberTooltip(slot, row)
 		row.Slots[index] = slot
 	end
-
-	row.Faction = row:CreateTexture(nil, "ARTWORK")
-	row.Faction:SetSize(16, 16)
-	row.Faction:SetPoint("RIGHT", row.Slots[1], "LEFT", -4, 0)
 
 	row.Title = UI.Text(row, "GameFontNormal")
 	row.Title:SetPoint("TOPLEFT", 46, -6)
@@ -443,7 +425,6 @@ local function UpdateRow(row, result)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
 	SearchPane.SetSlots(row.Slots, result.members)
-	SetFaction(row, result.faction)
 	if GameTooltip:IsOwned(row) then
 		ShowDescription(row)
 	end

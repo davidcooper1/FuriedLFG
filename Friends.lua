@@ -498,12 +498,6 @@ function Friends.PrintNames(result)
 		return #quoted > 0 and table.concat(quoted, ", ") or "none"
 	end
 	ns.Debug("leader:", Quote(result.leaderName))
-	-- 0 is Horde and 1 is Alliance
-	local info = not result.isOwn and C_LFGList.GetSearchResultInfo(result.id)
-	if info and not Data.IsSecret(info.leaderFactionGroup) then
-		ns.Debug("leader faction number:", tostring(info.leaderFactionGroup), "cross-faction:", tostring(info.crossFactionListing),
-			"my faction:", tostring((UnitFactionGroup("player"))))
-	end
 	for index, member in ipairs(result.members) do
 		ns.Debug(("member %d (%s):"):format(index, member.class or "?"), Quote(member.name),
 			member.friend and "matched as " .. member.friend.kind or "")
