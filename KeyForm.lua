@@ -13,14 +13,12 @@ local addonName, ns = ...
 -- player clicks them.
 --
 -- The game can write one title itself: that of the player's own key. For other
--- keys the title is put in the field's history, so the up arrow may fill it
--- in; whether the game allows that is not known until it is tried there.
+-- keys the player types it.
 
 local UI, Data, Keys = ns.UI, ns.Data, ns.Keys
 local KeyForm = {}
 ns.KeyForm = KeyForm
 
-local MAX_TITLE_LETTERS = 31 -- of Blizzard's title field
 local PLAYSTYLES = { "Learning", "FunRelaxed", "FunSerious", "Expert" }
 
 local form
@@ -37,17 +35,6 @@ local function SetMessage(text, color)
 	form.Message:SetTextColor(UI.Color(color or "muted"))
 end
 
--- "+14 Temple of Sethraliss", or "+14 ToS" if the full name does not fit. A
--- dungeon picked from the menu has no level.
-local function GetTitle(key)
-	local prefix = key.level and ("+%d "):format(key.level) or ""
-	local title = prefix .. key.dungeonName
-	if strlenutf8(title) > MAX_TITLE_LETTERS and key.dungeon then
-		title = prefix .. key.dungeon.short
-	end
-	return title
-end
-
 -- What is wrong or still to do, before the player presses List Group.
 local function UpdateMessage()
 	local key = form.key
@@ -58,7 +45,7 @@ local function UpdateMessage()
 	elseif problem then
 		SetMessage(problem, "warning")
 	elseif title == "" then
-		SetMessage("Click the title and press the up arrow to fill it in, or type it.")
+		SetMessage(key.level and ("Type a title that includes +%d."):format(key.level) or "Type a title.")
 	elseif key.level and not title:find("%f[%d]" .. key.level .. "%f[%D]") then
 		SetMessage(("This key is +%d. Check the title."):format(key.level), "warning")
 	else
@@ -124,12 +111,6 @@ function KeyForm.Select(key)
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
 	UpdateTitle(key)
-	if key.dungeonName then
-		form.title = GetTitle(key)
-		name:SetHistoryLines(1)
-		name:AddHistoryLine(form.title)
-		name.Instructions:SetText(("Click, press Up for %s"):format(form.title))
-	end
 	if name:GetParent() == form.NameAnchor then
 		name:UpdateEnabledState()
 		description:UpdateEnabledState()
@@ -150,9 +131,6 @@ end
 function KeyForm.Close()
 	if form.key then
 		form.key = nil
-		local name = GetFields()
-		name:SetHistoryLines(0)
-		name.Instructions:SetText(LFG_LIST_ENTER_NAME)
 		form:Hide()
 	end
 end

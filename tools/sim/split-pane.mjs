@@ -131,10 +131,10 @@ export default async (S, run) => {
   step(`click ${form}.Style`); step('wait 0.2');
   step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
 
-  // Another key: my title goes away, the suggestion is in the field's history
+  // Another key: my title goes away, and the message asks for one
   step(`click ${key(14)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007`);
-  step(`expect ${form}.title == "+14 Temple of Sethraliss" and ${name}.Instructions:GetText():find("Up")`);
+  step(`expect ${form}.Message:GetText() == "Type a title that includes +14."`);
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
   step(`click ${form}.List`);
