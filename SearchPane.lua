@@ -247,6 +247,28 @@ local function CreateDetails(row)
 	return details
 end
 
+-- Blizzard's menu for a search result. It reads resultID from its owner when an
+-- item is clicked. Rows get other groups while the menu is open, so it has an
+-- owner of its own, or it could report the wrong group.
+local menuOwner
+local function OpenMenu(resultID)
+	menuOwner = menuOwner or CreateFrame("Frame", nil, pane)
+	menuOwner.resultID = resultID
+	LFGListSearchEntry_CreateContextMenu(menuOwner)
+end
+
+-- What the leader wrote about the group.
+local function ShowDescription(row)
+	local comment = row.data and row.data.comment
+	if comment and not Data.IsSecret(comment) and comment ~= "" then
+		GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+		GameTooltip:SetText(comment, 1, 1, 1, 1, true)
+		GameTooltip:Show()
+	elseif GameTooltip:IsOwned(row) then
+		GameTooltip:Hide()
+	end
+end
+
 local function CreateRow(row)
 	UI.RowSkin(row, true)
 	row.Art = UI.DungeonIcon(row, 34)
@@ -274,7 +296,14 @@ local function CreateRow(row)
 	row.Sub:SetPoint("TOPLEFT", 46, -23)
 	row.Sub:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
 
-	row:SetScript("OnClick", function(self)
+	row:HookScript("OnEnter", ShowDescription)
+	row:HookScript("OnLeave", GameTooltip_Hide)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			OpenMenu(self.data.id)
+			return
+		end
 		UI.PlayClick()
 		expandedID = expandedID ~= self.data.id and self.data.id or nil
 		if expandedID then
@@ -396,6 +425,9 @@ local function UpdateRow(row, result)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
 	SearchPane.SetSlots(row.Slots, result.members)
+	if GameTooltip:IsOwned(row) then
+		ShowDescription(row)
+	end
 	for _, slot in ipairs(row.Slots) do
 		SetTooltipMember(slot, slot.member, result)
 	end
@@ -541,8 +573,8 @@ function SearchPane.Create(parent)
 		end
 	end)
 
-	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted")
-	pane.Footer:SetPoint("BOTTOMLEFT", 10, 8)
+	pane.Footer = UI.Text(pane, "GameFontHighlightSmall", "muted", "RIGHT")
+	pane.Footer:SetPoint("BOTTOMRIGHT", -10, 8)
 	pane.Footer:SetText("The game returns up to 100 groups per search.")
 
 	pane.List = UI.List(pane, { extent = GetExtent, create = CreateRow, update = UpdateRow })

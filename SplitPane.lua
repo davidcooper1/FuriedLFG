@@ -22,6 +22,10 @@ local REFRESH_DELAY = 0.1
 
 local split
 local active = false
+-- Start a Group was clicked for Dungeons. Blizzard's listing form is the active
+-- panel then, and the split pane covers it. Changing the active panel from here
+-- instead would taint it, and with it Blizzard's form the next time.
+local startingGroup = false
 
 -- Blizzard widgets on the split pane ----------------------------------------
 
@@ -82,7 +86,7 @@ local function BorrowWidgets()
 		list:SetPoint("TOPRIGHT", searchPanel.SearchBox, "BOTTOMRIGHT", -4, 0)
 	end)
 	Borrow(searchPanel.BackButton, 20, function(button)
-		button:SetPoint("BOTTOMRIGHT", left, "BOTTOMRIGHT", -8, 4)
+		button:SetPoint("BOTTOMLEFT", left, "BOTTOMLEFT", 8, 4)
 		button:SetWidth(80)
 	end)
 
@@ -147,6 +151,8 @@ local function GetWantedCategory()
 	local lfg = LFGListFrame
 	if lfg.activePanel == lfg.SearchPanel then
 		return lfg.SearchPanel.categoryID
+	elseif lfg.activePanel == lfg.EntryCreation then
+		return startingGroup and GROUP_FINDER_CATEGORY_ID_DUNGEONS or nil
 	elseif lfg.activePanel == lfg.ApplicationViewer then
 		local listing, problem = Data.GetListing()
 		if listing then
@@ -279,6 +285,61 @@ local function ShowTab(filters)
 	Evaluate()
 end
 
+-- Start a Group -------------------------------------------------------------
+
+function ns.IsStartingGroup()
+	return startingGroup
+end
+
+-- The game appears to allow an addon one restricted call per press or release
+-- of the mouse, and the click already fills in the title. So the search starts
+-- when the button is pressed, the title is filled in when it is released.
+local searchedOnPress = false
+
+local function StartSearch()
+	PrepareSearchPanel()
+	LFGListSearchPanel_Clear(LFGListFrame.SearchPanel) -- as Find a Group does
+	SearchPane.Search()
+end
+
+local function OnStartGroupPress(button, mouseButton)
+	if mouseButton == "LeftButton" and button:IsEnabled()
+		and LFGListFrame.CategorySelection.selectedCategory == GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		searchedOnPress = true
+		StartSearch()
+	end
+end
+
+-- Runs after Blizzard's own click handler, in the same click.
+local function OnStartGroupClick()
+	local searched = searchedOnPress
+	searchedOnPress = false
+	local lfg = LFGListFrame
+	if lfg.activePanel ~= lfg.EntryCreation
+		or lfg.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+		return
+	end
+	if not searched then -- clicked without the mouse
+		StartSearch()
+	end
+	startingGroup = true
+	lfg.EntryCreation.Name:ClearFocus()
+	ShowTab(false)
+	KeyForm.Open()
+end
+
+local function OnSetActivePanel()
+	startingGroup = false
+	Evaluate()
+end
+
+-- Uncovers Blizzard's listing form, for groups that are not for a key.
+function ns.ShowBlizzardForm()
+	startingGroup = false
+	Evaluate()
+	LFGListEntryCreation_UpdateValidState(LFGListFrame.EntryCreation)
+end
+
 -- Setup ---------------------------------------------------------------------
 
 local function CreateSplit()
@@ -353,7 +414,9 @@ local function Install()
 		return
 	end
 	CreateSplit()
-	hooksecurefunc("LFGListFrame_SetActivePanel", Evaluate)
+	hooksecurefunc("LFGListFrame_SetActivePanel", OnSetActivePanel)
+	LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseDown", OnStartGroupPress)
+	LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnClick", OnStartGroupClick)
 	hooksecurefunc("LFGListSearchPanel_DoSearch", SearchPane.OnSearchStarted)
 	-- Sets the window back to the base width on every tab change.
 	hooksecurefunc("PVEFrame_ShowFrame", Evaluate)
@@ -385,6 +448,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	elseif event == "SOCIAL_QUEUE_UPDATE" then
 		Friends.ForgetQuickJoin()
 	end
+	-- Blizzard only passes search results to its search panel while that is the
+	-- active panel. With a listed group the applicant list is, and after Start a
+	-- Group the menu or the listing form.
+	local panel = LFGListFrame.SearchPanel
+	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and panel ~= LFGListFrame.activePanel
+		and (active or panel.searching) then
+		panel:GetScript("OnEvent")(panel, event, ...)
+	end
 	if not active then
 		return
 	end
@@ -394,12 +465,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	end
 	if event == "GROUP_ROSTER_UPDATE" then
 		Keys.Request()
-	end
-	-- Blizzard only passes search results to its search panel while that is the
-	-- active panel. With a listed group the applicant list is.
-	local panel = LFGListFrame.SearchPanel
-	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and panel ~= LFGListFrame.activePanel then
-		panel:GetScript("OnEvent")(panel, event, ...)
 	end
 	-- Another group changed: the first tab stays as it is.
 	RefreshSoon(event ~= "LFG_LIST_SEARCH_RESULT_UPDATED" and event ~= "SOCIAL_QUEUE_UPDATE")
