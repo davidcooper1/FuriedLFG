@@ -115,6 +115,9 @@ function Keys.GetProblem(key)
 	if not key.isOwn and IsActivityLockedForCustomText(GROUP_FINDER_CATEGORY_ID_DUNGEONS, activityID) then
 		return LFG_AUTHENTICATOR_BUTTON_MYTHIC_PLUS_TOOLTIP
 	end
+	-- Blizzard only keeps this button up to date while its search panel is the
+	-- active one.
+	LFGListSearchPanel_UpdateButtonStatus(LFGListFrame.SearchPanel)
 	local start = LFGListFrame.SearchPanel.ScrollBox.StartGroupButton
 	if not start:IsEnabled() then
 		return start.tooltip or "You cannot start a group now."

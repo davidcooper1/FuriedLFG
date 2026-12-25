@@ -68,10 +68,11 @@ for index, group in ipairs(GROUPS) do
 		})
 	end
 	results[index] = {
-		searchResultID = index, name = group[1], comment = "", leaderName = LEADERS[index], activityIDs = { 1000 + group[2] },
+		searchResultID = index, name = group[1], comment = index == 2 and "Bring a kick and a battle res. Voice is optional, vault run first, then maybe another one." or "", leaderName = LEADERS[index], activityIDs = { 1000 + group[2] },
 		leaderOverallDungeonScore = group[3], age = group[4], generalPlaystyle = group[5], requiredDungeonScore = group[6],
 		requiredItemLevel = 0, numBNetFriends = group[7], numCharFriends = 0, numGuildMates = 0, numMembers = #members,
-		isDelisted = false, isWarMode = false, autoAccept = false, partyGUID = "Party-" .. index, crossFactionListing = false,
+		isDelisted = false, isWarMode = false, autoAccept = false, partyGUID = "Party-" .. index, crossFactionListing = true,
+		leaderFactionGroup = index % 4 == 2 and 0 or 1,
 		voiceChat = "", members = members, leaderPvpRatingInfo = {}, leaderDungeonScoreInfo = {},
 	}
 end
@@ -118,11 +119,26 @@ function L.IsPlayerAuthenticatedForLFG() return true end
 function L.ListingUsesEndgameEditRestrictions() return false end
 function L.GetAvailableRoles() return true, false, true end
 
+-- In game, a restricted call from an addon seems to do nothing if there was one
+-- before it in the same press or release of the mouse, also one from Blizzard.
+-- The test resets this for each.
+-- Runs as the game, so that what one call notes down does not taint the next.
+function demo.Call(code, fromGame)
+	if demo.oneCall and demo.used and not fromGame then
+		demo.refused = (demo.refused or 0) + 1
+	else
+		demo.used = true
+		FLFG_SECURE(code)
+	end
+end
+local function Call(code)
+	FLFG_SECURE(("FLFG_DEMO.Call(%q, %s)"):format(code, tostring(issecure())))
+end
+
 -- The simulator refuses the real one from an addon. Another published addon
 -- calls it in game, so this assumes that it works: "+13" for the own key.
 function L.SetEntryTitle(activityID)
-	demo.titleCalls = (demo.titleCalls or 0) + 1
-	FLFG_SECURE(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
+	Call(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
 end
 function L.ClearCreationTextFields()
 	FLFG_SECURE('LFGListFrame.EntryCreation.Name:SetText("") LFGListFrame.EntryCreation.Description.EditBox:SetText("")')
@@ -139,13 +155,16 @@ function L.GetAdvancedFilter()
 end
 function L.SaveAdvancedFilter(new) filter = CopyTable(new) end
 
-function L.Search(...)
-	demo.searchArgs = { ... }
+function demo.Search()
 	demo.searches = (demo.searches or 0) + 1
 	C_Timer.After(0.4, function()
 		demo.searched = true
 		FLFG_FIRE("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 	end)
+end
+function L.Search(...)
+	demo.searchArgs = { ... }
+	Call("FLFG_DEMO.Search()")
 end
 local function Ids()
 	local ids = {}
@@ -156,7 +175,7 @@ local function Ids()
 end
 L.GetSearchResults, L.GetFilteredSearchResults = Ids, Ids
 function L.ClearSearchResults() demo.searched = false end
-function L.ClearSearchTextFields() LFGListFrame.SearchPanel.SearchBox:SetText("") end
+function L.ClearSearchTextFields() FLFG_SECURE('LFGListFrame.SearchPanel.SearchBox:SetText("")') end
 function L.HasSearchResultInfo(id) return results[id] ~= nil end
 function L.GetSearchResultInfo(id) return results[id] and CopyTable(results[id]) end
 function L.GetSearchResultPlayerInfo(id, index) return results[id].members[index] end

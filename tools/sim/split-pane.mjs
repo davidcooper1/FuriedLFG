@@ -151,6 +151,36 @@ export default async (S, run) => {
   step(`expect ${group(4)}.Details:IsShown()`);
   step(`click ${group(4)}.Slots[3]`); step('wait 0.3');
 
+  // The description as the tooltip
+  step(`hover ${group(2)}`); step('wait 0.2');
+  step(`expect GameTooltip:IsOwned(${group(2)}) and GameTooltipTextLeft1:GetText():find("^Bring a kick") and true`);
+  step(`shot ${path.join(shots, '2k-description.png')}`);
+  step(`hover ${group(1)}`); step('wait 0.2');
+  step('expect not GameTooltip:IsShown()');
+
+  // Right-click: Blizzard's menu, for that group also when the rows change
+  secure(`function FLFG_MENU(text)
+    for _, item in ipairs({ Menu.GetManager():GetOpenMenu():GetChildren() }) do
+      if item:IsVisible() and item.fontString and item.fontString:GetText() == text then return item end
+    end
+  end
+  LFGList_ReportAdvertisement = function(id) FLFG_REPORTED = "ad " .. id end
+  ChatFrameUtil.SendTell = function(name) FLFG_WHISPERED = name end`);
+  const menu = text => { step(`click ${group(4)} RightButton`); step('wait 0.2'); step(`expect not ${group(4)}.Details or not ${group(4)}.Details:IsShown()`); if (text) { step(`click FLFG_MENU(${text})`); step('wait 0.2'); } };
+  menu('WHISPER_LEADER');
+  step('expect FLFG_WHISPERED == FLFG_DEMO.results[4].leaderName and FLFG_WHISPERED ~= nil');
+  menu('REPORT_GROUP_FINDER_ADVERTISEMENT');
+  step('expect FLFG_REPORTED == "ad 4"');
+  menu();
+  shot('2j-menu.png');
+  step(`secure ${NS}.Search.List.ScrollBox:ScrollToEnd()`); step('wait 0.2');
+  step('click FLFG_MENU(LFG_LIST_REPORT_GROUP_FOR)'); step('wait 0.2');
+  // Only Blizzard may send a report, so its window must not be tainted
+  step('expect ReportFrame:IsShown() and ReportFrame.reportInfo.groupFinderSearchResultID == 4 and ReportFrame.playerName == FLFG_DEMO.results[4].leaderName');
+  step('expect issecurevariable(ReportFrame, "reportInfo") and issecurevariable(ReportFrame.reportInfo, "groupFinderSearchResultID")');
+  step('secure ReportFrame:Hide()');
+  step(`secure ${NS}.Search.List.ScrollBox:ScrollToBegin()`); step('wait 0.2');
+
   // Quick Join: friends in groups that the game did not flag
   step(`expect ${group(4)}.data.friends == 0`);
   step('secure FLFG_DEMO.quickJoin = true FLFG_FIRE("SOCIAL_QUEUE_UPDATE", "Party-6", 1)'); step('wait 0.3');
@@ -192,6 +222,8 @@ export default async (S, run) => {
     end
   end`);
 
+  secure('hooksecurefunc(UIErrorsFrame, "AddExternalErrorMessage", function(_, text) FLFG_ERROR = text end)');
+  const hint = text => { step(`hover ${form}.List`); step('wait 0.2'); step(`expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText():find(${text}, 1, true) and true`); step('move 5 5'); };
   // Opens on my own key, with the title from the game
   step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
   step(`expect ${NS}.ApplicantTab:GetText() == "List a key"`);
@@ -201,18 +233,18 @@ export default async (S, run) => {
   step(`expect ${key(13)}.Selected:IsShown() and not ${key(14)}.Selected:IsShown()`);
   shot('8-list-own-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
+  step(`expect FLFG_ERROR == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
   step(`click ${form}.Style`); step('wait 0.2');
   step('click FLFG_MENU("Relaxed")'); step('wait 0.2');
 
   // Another key: my title goes away, and the message asks for one
   step(`click ${key(14)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "" and ${form}.selectedActivity == 1007`);
-  step(`expect ${form}.Message:GetText() == "Type a title that includes +14."`);
+  hint('"Type a title that includes +14."');
   step(`expect not ${name}:HasFocus()`);
   shot('9-list-party-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == LFG_LIST_MUST_HAVE_NAME`);
+  step(`expect FLFG_ERROR == LFG_LIST_MUST_HAVE_NAME`);
   step(`click ${name}`); step('type +14 ToS, vault run');
   step(`click ${description}`); step('type Relaxed run, bring a kick');
   step('wait 0.2');
@@ -221,7 +253,7 @@ export default async (S, run) => {
   // Changing the key keeps what was typed, and warns about the level
   step(`click ${key(12)}`); step('wait 0.3');
   step(`expect ${name}:GetText() == "+14 ToS, vault run" and ${description}:GetText() == "Relaxed run, bring a kick"`);
-  step(`expect ${form}.Message:GetText():find("Check the title")`);
+  hint('"Check the title"');
 
   // Any dungeon from the menu
   step(`click ${form}.Dungeon`); step('wait 0.2');
@@ -245,17 +277,71 @@ export default async (S, run) => {
   step('move 1800 700'); step('wait 0.1');
   shot('11-no-key.png');
   step(`click ${form}.List`);
-  step(`expect ${form}.Message:GetText() == "Select a dungeon first."`);
+  step(`expect FLFG_ERROR == "Select a dungeon first."`);
   step(`click ${form}.Back`); step('wait 0.3');
   step('secure C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = FLFG_OWNED');
 
-  // Blizzard's own form still works from its own button
+  // Start a Group opens the page on my own key, and searches. The simulator plays press, release and click at once.
+  secure(`local function Reset() FLFG_DEMO.used = false end
+    LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseDown", Reset) LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseUp", Reset)`);
+  step('secure FLFG_DEMO.oneCall = true FLFG_DEMO.used = false');
   step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible()`);
+  step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
-  step('expect LFGListFrame.activePanel == LFGListFrame.EntryCreation');
+  visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.NotKey`);
+  step(`expect ${NS}.ApplicantTab:GetText() == "List a key" and ${form}.key.isOwn and ${name}:GetText() == "+13" and not ${name}:HasFocus()`);
+  step('wait 1');
+  step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1 and not FLFG_DEMO.refused and not LFGListFrame.SearchPanel.searching');
+  step(`expect ${NS}.Search.Count:GetText() == "12 groups"`);
+  shot('12-start-group.png');
+  step(`click ${form}.List`); step('wait 0.2');
+  step('expect FLFG_DEMO.created.activityIDs[1] == 1002');
+  step('secure FLFG_DEMO.oneCall = false');
+  // Back closes the page; List a key? opens it again
+  step(`click ${form}.Back`); step('wait 0.3');
+  step(`expect not ${form}:IsShown()`);
+  step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
+  visible(`${form}.NotKey`);
+  // Without the lead, the page says so
+  step('secure FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function() return false end');
+  step(`click ${key(13)}`); step('wait 0.2');
+  hint('LFG_LIST_NOT_LEADER');
+  step('secure UnitIsGroupLeader = FLFG_IS_LEADER');
+  // Blizzard's form is behind the page, with its own fields back
+  step(`click ${form}.NotKey`); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation and not LFGListFrame.SearchPanel:IsShown()`);
+  step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and ${name}:GetText() == ""`);
+  step('expect math.abs(PVEFrame:GetWidth() - PVE_FRAME_BASE_WIDTH) < 1');
   visible(name);
+  shot('13-not-a-key.png');
+  step('click LFGListFrame.EntryCreation.CancelButton'); step('wait 0.2');
+  // A second time: Blizzard's form keeps its data, but fills in the title again
+  step('secure FLFG_DEMO.oneCall = true FLFG_DEMO.used = false');
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 1');
+  step(`expect ${name}:GetText() == "+13" and ${form}.key.isOwn and ${NS}.Search.Count:GetText() == "12 groups"`);
+  step('secure FLFG_DEMO.oneCall = false');
+  step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
+  // The search pane's Back button leaves it too, also from the filters
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  step(`click ${NS}.FilterTab`); step('wait 0.2');
+  step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.CategorySelection:IsVisible()`);
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  visible(`${form}.List`);
+  // Listing from it shows the applicants, and delisting goes back to Blizzard's menu
+  step('secure FLFG_DEMO.List()'); step('wait 0.5');
+  step(`expect LFGListFrame.activePanel == LFGListFrame.ApplicationViewer and ${NS}:IsVisible() and not ${form}:IsShown()`);
+  step('click LFGListFrame.ApplicationViewer.RemoveEntryButton'); step('wait 0.5');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.CategorySelection:IsVisible()`);
+  // Other categories keep Blizzard's form
+  step('secure FLFG_CATEGORIES = C_LFGList.GetAvailableCategories C_LFGList.GetAvailableCategories = function() return { 2, 3 } end');
+  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 3, C_LFGList.GetLfgCategoryInfo(3).separateRecommended and 1 or 0)');
+  step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
+  step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation`);
   step('click LFGListFrame.EntryCreation.CancelButton');
+  step('secure C_LFGList.GetAvailableCategories = FLFG_CATEGORIES');
+  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 2, 0)');
   step('click LFGListFrame.CategorySelection.FindGroupButton'); step('wait 1');
   visible(NS);
 

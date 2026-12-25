@@ -30,26 +30,26 @@ local function GetFields()
 	return creation.Name, creation.Description
 end
 
-local function SetMessage(text, color)
-	form.Message:SetText(text)
-	form.Message:SetTextColor(UI.Color(color or "muted"))
+local function ShowError(text)
+	UIErrorsFrame:AddExternalErrorMessage(text)
 end
 
--- What is wrong or still to do, before the player presses List Group.
-local function UpdateMessage()
+-- What is wrong or still to do before the player presses List Group, or nil.
+local function GetHint()
 	local key = form.key
+	if not key then
+		return nil
+	end
 	local problem = Keys.GetProblem(key)
 	local title = GetFields():GetText()
-	if not key.dungeonName then
-		SetMessage("Select a dungeon, or one of the keys below.")
-	elseif problem then
-		SetMessage(problem, "warning")
+	if problem then
+		return problem
+	elseif not playstyle then
+		return GROUP_FINDER_PLAYSTYLE_REQUIRED
 	elseif title == "" then
-		SetMessage(key.level and ("Type a title that includes +%d."):format(key.level) or "Type a title.")
+		return key.level and ("Type a title that includes +%d."):format(key.level) or "Type a title."
 	elseif key.level and not title:find("%f[%d]" .. key.level .. "%f[%D]") then
-		SetMessage(("This key is +%d. Check the title."):format(key.level), "warning")
-	else
-		SetMessage("Edit sets the other requirements later.")
+		return ("This key is +%d. Check the title."):format(key.level)
 	end
 end
 
@@ -59,7 +59,7 @@ local function CreateListing()
 		problem = GROUP_FINDER_PLAYSTYLE_REQUIRED
 	end
 	if problem then
-		SetMessage(problem, "warning")
+		ShowError(problem)
 		return
 	end
 	local category = C_LFGList.GetLfgCategoryInfo(GROUP_FINDER_CATEGORY_ID_DUNGEONS)
@@ -71,9 +71,8 @@ local function CreateListing()
 	})
 	if created then
 		form.List:Disable()
-		SetMessage(LFG_LIST_CREATING_ENTRY)
 	else
-		SetMessage(LFG_LIST_MUST_HAVE_NAME, "warning")
+		ShowError(LFG_LIST_MUST_HAVE_NAME)
 	end
 end
 
@@ -102,7 +101,7 @@ end
 
 -- Changes the key of the listing. Must run from a click: the game only fills
 -- in a title then.
-function KeyForm.Select(key)
+function KeyForm.Select(key, keepTitle)
 	local name, description = GetFields()
 	form.key = key
 	-- Blizzard's fields look these up two levels above them.
@@ -110,21 +109,30 @@ function KeyForm.Select(key)
 	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
-	UpdateTitle(key)
+	if not keepTitle then
+		UpdateTitle(key)
+	end
 	if name:GetParent() == form.NameAnchor then
 		name:UpdateEnabledState()
 		description:UpdateEnabledState()
 	end
-	UpdateMessage()
 	ns.Time("the key page", ns.UpdateFirstTab)
 end
 
 -- Opens the page on my own key. Without one, no dungeon is selected.
 function KeyForm.Open()
-	C_LFGList.ClearCreationTextFields()
+	local key = Keys.GetOwnKey() or {}
+	-- After Start a Group, Blizzard's form has just filled in the title of my
+	-- key. It has to stay: the game ignores a second try in the same click.
+	local hasTitle = ns.IsStartingGroup() and key.isOwn
+		and LFGListFrame.EntryCreation.selectedActivity == key.activityID
+	if not hasTitle then
+		C_LFGList.ClearCreationTextFields()
+	end
 	titleEdited = false
+	form.NotKey:SetShown(ns.IsStartingGroup())
 	form:Show()
-	KeyForm.Select(Keys.GetOwnKey() or {})
+	KeyForm.Select(key, hasTitle)
 end
 
 -- The caller redraws the tab.
@@ -135,11 +143,20 @@ function KeyForm.Close()
 	end
 end
 
+-- Leaves the page for Blizzard's form. A title that was filled in for my key
+-- does not fit there; what the player typed stays.
+local function OpenBlizzardForm()
+	if not titleEdited then
+		C_LFGList.ClearCreationTextFields()
+	end
+	ns.ShowBlizzardForm()
+end
+
 -- The game refused the listing after all.
 function KeyForm.OnFailed()
 	if form.key then
 		form.List:Enable()
-		SetMessage("The game did not accept this listing.", "warning")
+		ShowError("The game did not accept this listing.")
 	end
 end
 
@@ -153,7 +170,7 @@ function KeyForm.Create(parent)
 	form = CreateFrame("Frame", nil, parent)
 	KeyForm.frame = form
 	form:Hide()
-	form:SetHeight(186)
+	form:SetHeight(168)
 	UI.RowSkin(form)
 
 	form.Back = UI.ActionButton(form, BACK, 70, function()
@@ -161,6 +178,11 @@ function KeyForm.Create(parent)
 		ns.UpdateFirstTab()
 	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
+
+	-- For normal, heroic and mythic dungeons. Only after Start a Group, because
+	-- Blizzard's form is then already open, behind the split pane.
+	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
+	form.NotKey:SetPoint("LEFT", form.Back, "RIGHT", 4, 0)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
@@ -204,14 +226,11 @@ function KeyForm.Create(parent)
 
 	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
 	form.List:SetPoint("TOPRIGHT", -6, -5)
-	form.Message = UI.Text(form, "GameFontHighlightSmall", "muted")
-	form.Message:SetPoint("BOTTOMLEFT", 8, 7)
-	form.Message:SetPoint("RIGHT", -8, 0)
+	UI.Tooltip(form.List, GetHint)
 
 	GetFields():HookScript("OnTextChanged", function(_, userInput)
 		if form.key then
 			titleEdited = titleEdited or userInput
-			UpdateMessage()
 		end
 	end)
 	return form
