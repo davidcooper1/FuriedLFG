@@ -103,14 +103,23 @@ export default async (S, run) => {
   // So are those of guild and community members, from the member lists
   hover(3, 3);
   step('expect FLFG_TIP:find("Vexley%-Stormrage") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
+  // and a line says how I know them
+  step('expect FLFG_TIP:find("Rogue;|cff%x+Guildmate|r;") and true');
   step(`shot ${path.join(shots, '2f-guild-tooltip.png')}`);
+  hover(3, 2);
+  step('expect FLFG_TIP:find("leader;|cff%x+Korr#1122|r;") and true');
+  step(`shot ${path.join(shots, '2g-bnet-tooltip.png')}`);
   hover(3, 1);
+  step('expect FLFG_TIP:find("|cff%x+WoW friend|r;") and true');
   step('expect FLFG_TIP:find("Brakka%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   hover(3, 4);
+  step('expect FLFG_TIP:find("|cff%x+Weekend Keys|r;") and true');
+  step(`shot ${path.join(shots, '2h-community-tooltip.png')}`);
   step('expect FLFG_TIP:find("Dornan%-Area52") and FLFG_TIP:find("M%+ Score") and not FLFG_TIP:find("only match")');
   step('expect FLFG_DEMO.lookups == 0');
   // Without a realm: one match, several, and no name at all
   hover(1, 3);
+  step('expect not FLFG_TIP:find("friend") and not FLFG_TIP:find("#")');
   step('expect FLFG_TIP:find("Ashveil") and FLFG_TIP:find("Dalaran %(only match") and FLFG_TIP:find("M%+ Score") and true');
   step('expect next(RaiderIO_MissingCharacters) == nil');
   step('secure FLFG_BEFORE = FLFG_DEMO.lookups');

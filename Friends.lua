@@ -109,7 +109,7 @@ local function ReadPerson(guid, clubID)
 	elseif IsGuildMember(guid) then
 		person.kind = "guild"
 	elseif clubID then
-		person.kind = "community"
+		person.kind, person.clubID = "community", clubID
 	end
 	return person
 end
@@ -289,17 +289,45 @@ local function GetCharacters(names)
 	return characters
 end
 
--- Name and class must fit, and the realm if it is known: the game does not say
--- which groups have community members, so any stranger is compared.
-local function IsInCommunity(short, full, class)
+local function GetClubName(clubID)
+	local club = C_Club.GetClubInfo(clubID)
+	return club and club.name or nil
+end
+
+-- The names of the communities that a player is in, or nil if none. Name and
+-- class must fit, and the realm if it is known: the game does not say which
+-- groups have community members, so any stranger is compared.
+local function GetCommunities(short, full, class)
+	local names
 	for clubID, members in pairs(communityMembers) do
 		for _, character in ipairs(clubID ~= guildID and members[short] or {}) do
 			if character.class == class and (not full or character.full == full) then
-				return true
+				names = names or {}
+				tinsert(names, GetClubName(clubID) or "Community")
+				break
 			end
 		end
 	end
-	return false
+	if names then
+		table.sort(names)
+		return table.concat(names, ", ")
+	end
+end
+
+-- How the player knows a friend, in the colour of the icon, or nil: the
+-- BattleTag, or the names of the communities.
+function Friends.GetDescription(friend)
+	local text
+	if friend.kind == "bnet" then
+		text = friend.tag or friend.tooltip
+	elseif friend.kind == "character" then
+		text = "WoW friend"
+	elseif friend.kind == "guild" then
+		text = "Guildmate"
+	elseif friend.kind == "community" then
+		text = friend.community
+	end
+	return text and COLORS[friend.kind]:WrapTextInColorCode(text)
 end
 
 -- "Name-Realm" of a guild or else a community member with this name and class.
@@ -359,23 +387,23 @@ function Friends.Read(result)
 			if person and not person.kind then
 				-- A stranger in the own group, unless a community has them
 				member.fullName = person.full
-				if IsInCommunity(short, person.full, member.class) then
-					member.friend = { kind = "community" }
-				end
+				local community = GetCommunities(short, person.full, member.class)
+				member.friend = community and { kind = "community", community = community }
 			elseif person and person.kind == "self" then
 				member.fullName = person.full
 				member.friend = { kind = "self", tooltip = "You" }
 			elseif person then
 				person.isMatched = true
 				member.fullName = person.full
-				member.friend = { kind = person.kind, tooltip = person.kind == "bnet" and person.name or nil }
+				member.friend = { kind = person.kind, tag = person.tag, tooltip = person.kind == "bnet" and person.name or nil,
+					community = person.clubID and GetClubName(person.clubID) }
 				if person.kind == "bnet" then
 					numAccounts = numAccounts + 1
 					matchedAccounts[person.name or ""] = true
 					matchedAccounts[person.tag or ""] = true
 				end
 			elseif account then
-				member.friend = { kind = "bnet", tooltip = account.name }
+				member.friend = { kind = "bnet", tooltip = account.name, tag = account.tag }
 				member.fullName = account.full
 				numAccounts = numAccounts + 1
 				matchedAccounts[account.name or ""] = true
@@ -384,8 +412,9 @@ function Friends.Read(result)
 				member.friend = { kind = "character" }
 			elseif Find(guild, short, full, nil, exact) then
 				member.friend = { kind = "guild" }
-			elseif IsInCommunity(short, full, member.class) then
-				member.friend = { kind = "community" }
+			else
+				local community = GetCommunities(short, full, member.class)
+				member.friend = community and { kind = "community", community = community }
 			end
 			if member.friend and not member.fullName then
 				local listed = Find(character, short, full, nil, exact) or Find(guild, short, full, nil, exact)
@@ -440,7 +469,7 @@ function Friends.GetApplicantFriend(member)
 		return { kind = "character" }
 	elseif member.relationship == "guild" then
 		return { kind = "guild" }
-	elseif short and IsInCommunity(short, full, member.class) then
+	elseif short and GetCommunities(short, full, member.class) then
 		return { kind = "community" }
 	end
 end

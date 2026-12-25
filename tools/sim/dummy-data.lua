@@ -261,6 +261,7 @@ function C_Club.AreMembersReady(clubID) return demo.membersReady[clubID] or fals
 function C_Club.FocusMembers(clubID)
 	C_Timer.After(0.1, function() demo.membersReady[clubID] = true FLFG_FIRE("CLUB_MEMBERS_UPDATED", clubID) end)
 end
+function C_Club.GetClubInfo(clubID) return { clubId = clubID, name = clubID == 1 and "Weekend Keys" or "Guild" } end
 function C_Club.GetClubMembers(clubID) return demo.membersReady[clubID] and { 1, 2, 3 } or {} end
 function C_Club.GetMemberInfo(clubID, id)
 	if clubID == 2 then

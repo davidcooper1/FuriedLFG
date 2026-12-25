@@ -173,6 +173,10 @@ local function ShowMemberTooltip(slot)
 	end
 	GameTooltip:SetText(Data.ClassColor(member.class, fullName))
 	GameTooltip:AddLine(member.isLeader and spec .. ", leader" or spec, 1, 1, 1)
+	local description = member.friend and Friends.GetDescription(member.friend)
+	if description then
+		GameTooltip:AddLine(description)
+	end
 
 	local Lookup = ns.RaiderIO
 	if Lookup.IsAvailable() then
