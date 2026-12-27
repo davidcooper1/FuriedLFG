@@ -27,7 +27,13 @@ local function GetSearchPanel()
 	return LFGListFrame.SearchPanel
 end
 
+-- Not while listings are hidden: Blizzard's code would then read them for this
+-- addon, which is an error for each search and each update after it.
 function SearchPane.Search()
+	if Data.IsHidden() then
+		ns.Refresh()
+		return
+	end
 	local panel = GetSearchPanel()
 	expandedID = nil
 	panel.SearchBox:ClearFocus()

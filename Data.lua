@@ -24,6 +24,7 @@ Data.IsSecret = IsSecret
 local function IsHidden()
 	return C_ChatInfo.InChatMessagingLockdown() == true
 end
+Data.IsHidden = IsHidden
 
 local function GetDungeonCategory()
 	return GROUP_FINDER_CATEGORY_ID_DUNGEONS
@@ -303,6 +304,9 @@ function Data.GetResults()
 end
 
 function Data.GetApplications()
+	if IsHidden() then
+		return nil, "secret"
+	end
 	local applications = {}
 	for _, resultID in ipairs(C_LFGList.GetApplications() or {}) do
 		local _, status, pending, duration = C_LFGList.GetApplicationInfo(resultID)
@@ -341,7 +345,7 @@ local function GetUnitRole(unit)
 	elseif role and role ~= "NONE" then
 		return role
 	end
-	if UnitIsUnit(unit, "player") then
+	if unit == "player" then
 		local spec = C_SpecializationInfo.GetSpecialization()
 		return spec and GetSpecializationRole(spec) or "DAMAGER"
 	end
@@ -465,6 +469,9 @@ function Data.GetApplicants(listing)
 		open[role] = Data.PARTY[role] - (own[role] or 0)
 	end
 
+	if IsHidden() then
+		return nil, open, "secret"
+	end
 	local applicants = {}
 	for _, applicantID in ipairs(C_LFGList.GetApplicants() or {}) do
 		local info = C_LFGList.GetApplicantInfo(applicantID)
