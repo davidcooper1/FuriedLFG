@@ -34,7 +34,7 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `Keys.lua`: asks the party for their keystones through LibKeystone.
 - `KeyForm.lua`: the page that lists your own or a party member's key.
 - `Libs/LibStub`: library loader (public domain).
-- `Libs/LibKeystone`: not in this repository. The packager fetches it (`.pkgmeta`). For a copy without the packager, put `LibKeystone.lua` there or have BigWigs installed.
+- `Libs/LibKeystone`: not in this repository. The packager fetches it (`.pkgmeta`). For a copy without the packager, use `tools/build-install.sh`.
 - `Filters.lua`: filter state, local filtering and sorting.
 - `Friends.lua`: matches friends, guild and community members to the players in a group.
 - `RaiderIO.lua`: looks up players in the Raider.IO addon. `Realms.lua` has the realm names of each region, from LibRealmInfo (zlib license).
@@ -42,5 +42,6 @@ A retail World of Warcraft addon that adds improvements to the Group Finder (LFG
 - `SplitPane.lua`: shows the split pane, sizes the window and moves Blizzard's search box and buttons into it.
 - `Media/Icon.tga`: the icon shown in the AddOn list. `tools/icon/make_icon.py` draws it, and the larger PNGs for CurseForge (needs numpy and Pillow; not packaged).
 - `tools/sim`: made-up groups and a click-through test for the UI simulator, and `lag.mjs`, which counts the game calls each click makes with 100 groups, and `lockdown.mjs`, which plays an active key with secret listings and fails on any error. Not packaged.
+- `tools/build-install.sh <folder>`: builds a complete copy for a local install, with the libraries from `.pkgmeta`, and fails if a file in the TOC is missing. Copy the contents of that folder into `Interface\AddOns\FuriedLFG`. Not packaged.
 - `.github/workflows/draft-release.yml`: drafts a GitHub release for the TOC version on every push to `main`.
 - `.pkgmeta`: CurseForge packaging.
