@@ -192,6 +192,7 @@ end
 local guildID
 local communityMembers = {} -- by community ID, then by name
 local queue -- communities still to read in this session
+local isStalled = false -- the game hid the communities before all were read
 local waitingFor -- community whose member list was asked for
 
 -- Reads a few members per frame, because a community can have a thousand.
@@ -200,6 +201,13 @@ local function ReadMembers(clubID)
 	communityMembers[clubID] = members
 	local memberIDs, first = C_Club.GetClubMembers(clubID) or {}, 1
 	local function ReadSome()
+		if Data.IsHidden() then
+			-- Read again from the start once the game shows it
+			communityMembers[clubID] = nil
+			tinsert(queue, clubID)
+			isStalled = true
+			return
+		end
 		for index = first, math.min(first + MEMBERS_PER_FRAME - 1, #memberIDs) do
 			local info = C_Club.GetMemberInfo(clubID, memberIDs[index])
 			if info and not info.isSelf then
@@ -227,6 +235,10 @@ end
 -- One community at a time, each once per session. The game loads a member list
 -- on request, which is a lot of data for a large community.
 function Friends.ReadNextCommunity()
+	if Data.IsHidden() then
+		isStalled = true
+		return
+	end
 	local clubID = table.remove(queue)
 	if not clubID then
 		return
@@ -247,9 +259,17 @@ function Friends.ReadNextCommunity()
 end
 
 -- Starts reading the player's guild and character communities, so that they are there
--- when a group is expanded.
+-- when a group is expanded. Waits while the game hides them, and goes on at the
+-- next call.
 function Friends.Prepare()
+	if Data.IsHidden() then
+		return
+	end
 	if queue then
+		if isStalled then
+			isStalled = false
+			Friends.ReadNextCommunity()
+		end
 		return
 	end
 	queue = {}

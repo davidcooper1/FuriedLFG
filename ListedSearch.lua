@@ -65,6 +65,11 @@ local function OnFixPanelValid(lfgFrame)
 		browsing = false
 		return
 	end
+	if ns.Data.IsHidden() then
+		-- Showing the search panel from here would make it read secret listings.
+		browsing = false
+		return
+	end
 	if lfgFrame.activePanel == lfgFrame.ApplicationViewer then
 		ns.Debug("kept the search panel open after a panel reset")
 		LFGListFrame_SetActivePanel(lfgFrame, searchPanel)

@@ -132,6 +132,30 @@ local function BorrowWidgets()
 	end
 end
 
+-- Hidden listings ----------------------------------------------------------
+
+-- During an active key, a PvP match or a boss fight the game gives listings as
+-- secret values. Blizzard's own code can read those, but not when this addon
+-- called it or left its mark on the frames, which a search from the split pane
+-- does. Blizzard's result list would then raise an error for every group that
+-- changes, several times a second. So Blizzard's frame does not get that event
+-- while listings are hidden.
+local CHANGED_RESULT = "LFG_LIST_SEARCH_RESULT_UPDATED"
+local isPaused = false
+local wasActive = false -- the split pane was open in this session
+
+local function SetPaused(paused)
+	paused = paused and wasActive
+	if paused ~= isPaused then
+		isPaused = paused
+		if paused then
+			LFGListFrame:UnregisterEvent(CHANGED_RESULT)
+		else
+			LFGListFrame:RegisterEvent(CHANGED_RESULT)
+		end
+	end
+end
+
 -- Window size ---------------------------------------------------------------
 
 local function CanResize()
@@ -233,18 +257,26 @@ local function Evaluate()
 		Deactivate()
 		return
 	end
-	PrepareSearchPanel()
+	local isHidden = Data.IsHidden()
+	wasActive = true
+	SetPaused(isHidden)
+	if not isHidden then
+		PrepareSearchPanel()
+	end
+	Friends.Prepare()
 	if not active then
 		active = true
 		Keys.Request()
-		Friends.Prepare()
 		-- The suggestion list starts out shown until the search text first changes.
 		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
 	end
 	split:SetFrameLevel(LFGListFrame:GetFrameLevel() + LEVEL)
 	split:Show()
-	LFGListFrame.SearchPanel:Show()
-	LFGListFrame.ApplicationViewer:SetShown(C_LFGList.HasActiveEntryInfo())
+	-- A panel reads its listings when it is shown.
+	if not isHidden then
+		LFGListFrame.SearchPanel:Show()
+		LFGListFrame.ApplicationViewer:SetShown(C_LFGList.HasActiveEntryInfo())
+	end
 	SetWindowWidth(WINDOW_WIDTH)
 	Update()
 end
@@ -297,6 +329,9 @@ end
 local searchedOnPress = false
 
 local function StartSearch()
+	if Data.IsHidden() then
+		return
+	end
 	PrepareSearchPanel()
 	LFGListSearchPanel_Clear(LFGListFrame.SearchPanel) -- as Find a Group does
 	SearchPane.Search()
@@ -405,9 +440,24 @@ local EVENTS = {
 	"PLAYER_ROLES_ASSIGNED",
 	"PLAYER_SPECIALIZATION_CHANGED",
 	"PLAYER_REGEN_ENABLED",
+	"ADDON_RESTRICTION_STATE_CHANGED",
 }
 
 local eventFrame = CreateFrame("Frame")
+
+-- The event comes before a restriction starts and after it ends, and the game
+-- does not give the new state until the event is over.
+local function OnRestrictionChanged(restriction, state)
+	if state ~= Enum.AddOnRestrictionState.Inactive and restriction ~= Enum.AddOnRestrictionType.Combat then
+		SetPaused(true)
+	end
+	C_Timer.After(0, function()
+		SetPaused(Data.IsHidden())
+		if active then
+			Evaluate()
+		end
+	end)
+end
 
 local function Install()
 	if split or not LFGListFrame then
@@ -437,6 +487,10 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		end
 		return
 	end
+	if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+		OnRestrictionChanged(...)
+		return
+	end
 	if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" and not C_LFGList.HasActiveEntryInfo() then
 		Data.ClearChosenRoles()
 	end
@@ -454,7 +508,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	local panel = LFGListFrame.SearchPanel
 	if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" and panel ~= LFGListFrame.activePanel
 		and (active or panel.searching) then
-		panel:GetScript("OnEvent")(panel, event, ...)
+		if Data.IsHidden() then
+			panel.searching = false -- the panel reads the results when it is shown again
+		else
+			panel:GetScript("OnEvent")(panel, event, ...)
+		end
 	end
 	if not active then
 		return

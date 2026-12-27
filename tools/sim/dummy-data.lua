@@ -402,3 +402,49 @@ function demo.List()
 	FLFG_FIRE("LFG_LIST_ACTIVE_ENTRY_UPDATE", true)
 	FLFG_FIRE("LFG_LIST_APPLICANT_LIST_UPDATED", true, true)
 end
+
+-- Hidden listings ------------------------------------------------------------
+
+-- During an active key, a PvP match or a boss fight the game returns these as
+-- secret values, except for the fields named here (from the 12.1.7 API documentation).
+-- lockdown.mjs switches it on.
+local function Lock() return C_ChatInfo.InChatMessagingLockdown() end
+local function Wrap(func, never)
+	return function(...)
+		local info = func(...)
+		if not info or not Lock() then return info end
+		local out = {}
+		for key, value in pairs(info) do
+			out[key] = (never[key] or type(value) == "table") and value or secretwrap(value)
+		end
+		return out
+	end
+end
+L.GetSearchResultInfo = Wrap(L.GetSearchResultInfo, { partyGUID = true })
+L.GetSearchResultPlayerInfo = Wrap(L.GetSearchResultPlayerInfo, {})
+L.GetApplicantInfo = Wrap(L.GetApplicantInfo, { applicationStatus = true, pendingApplicationStatus = true, numMembers = true })
+L.GetActiveEntryInfo = Wrap(L.GetActiveEntryInfo, { activityIDs = true })
+C_Club.GetMemberInfo = Wrap(C_Club.GetMemberInfo, {})
+C_Club.GetClubInfo = Wrap(C_Club.GetClubInfo, {})
+local clubs = C_Club.GetSubscribedClubs
+C_Club.GetSubscribedClubs = function()
+	local list = {}
+	for i, club in ipairs(clubs()) do list[i] = Wrap(function() return club end, {})() end
+	return list
+end
+-- The game keeps the advanced filter itself, so an addon that saves it does not taint it.
+FLFG_FILTER = L.GetAdvancedFilter()
+function L.GetAdvancedFilter() return CopyTable(FLFG_FILTER) end
+local function Write(value)
+	if type(value) ~= "table" then return type(value) == "string" and ("%q"):format(value) or tostring(value) end
+	local parts = {}
+	for key, item in pairs(value) do parts[#parts + 1] = "[" .. Write(key) .. "]=" .. Write(item) end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+function L.SaveAdvancedFilter(new) FLFG_SECURE("FLFG_FILTER = " .. Write(new)) end
+
+-- For Blizzard's own applicant list
+local counts = GetGroupMemberCounts
+function GetGroupMemberCounts()
+	return counts() or { TANK = 1, HEALER = 0, DAMAGER = 2, NOROLE = 0 }
+end
