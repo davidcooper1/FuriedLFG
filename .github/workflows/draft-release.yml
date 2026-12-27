@@ -3,6 +3,8 @@
 # publish the draft by hand; publishing creates the tag.
 #
 # - One draft per version: a new push to main replaces the draft for the same version.
+# - Only main is ever released: a manual run from another branch is skipped, because
+#   publishing its draft would tag that branch, and tags trigger the CurseForge packaging.
 # - A version that's already published is left alone (bump "## Version" in the TOC).
 name: Draft release
 
@@ -20,6 +22,7 @@ concurrency:
 
 jobs:
   draft-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
