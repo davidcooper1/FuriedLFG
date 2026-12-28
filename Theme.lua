@@ -207,6 +207,30 @@ function UI.RoleButton(parent, onClick)
 	return button
 end
 
+-- A role to pick, as in Blizzard's sign-up dialog: the role icon with a check box
+-- on its corner. Both can be clicked.
+function UI.RoleCheck(parent, role, size, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetSize(size, size)
+	button:SetNormalAtlas(GetIconForRole(role, false), TextureKitConstants.IgnoreAtlasSize)
+	local check = CreateFrame("CheckButton", nil, button)
+	button.Check = check
+	check:SetSize(20, 19)
+	check:SetPoint("BOTTOMLEFT", -5, -3)
+	check:SetNormalAtlas("checkbox-minimal")
+	check:SetPushedAtlas("checkbox-minimal")
+	check:SetCheckedTexture("checkmark-minimal")
+	check:GetCheckedTexture():SetAtlas("checkmark-minimal")
+	check:SetScript("OnClick", function(self)
+		PlaySound(self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+		onClick()
+	end)
+	button:SetScript("OnClick", function() check:Click() end)
+	UI.Tooltip(button, UI.ROLE_NAME[role])
+	UI.Tooltip(check, UI.ROLE_NAME[role])
+	return button
+end
+
 -- Blizzard's friend icon, with the account's name as the tooltip of Battle.net
 -- friends. The art is blue. For other colours it is tinted and drawn twice,
 -- because the tint alone is too dark to tell the colours apart.

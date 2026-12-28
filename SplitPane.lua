@@ -35,8 +35,9 @@ local function Borrow(widget, level, place)
 	local entry = borrowed[widget]
 	if not entry then
 		entry = { points = {}, width = widget:GetWidth(), level = widget:GetFrameLevel(), parent = widget:GetParent() }
-		if widget == LFGListFrame.EntryCreation.Description then
+		if widget.EditBox then -- a multi-line field
 			entry.editBoxWidth = widget.EditBox:GetWidth()
+			entry.instructions = widget.EditBox.Instructions:GetText()
 		end
 		for index = 1, widget:GetNumPoints() do
 			entry.points[index] = { widget:GetPoint(index) }
@@ -63,6 +64,7 @@ local function Return(widget)
 	widget:SetWidth(entry.width)
 	if entry.editBoxWidth then
 		widget.EditBox:SetWidth(entry.editBoxWidth)
+		widget.EditBox.Instructions:SetText(entry.instructions)
 	end
 	widget:SetFrameLevel(entry.level)
 	borrowed[widget] = nil
@@ -129,6 +131,24 @@ local function BorrowWidgets()
 	else
 		Return(creation.Name)
 		Return(creation.Description)
+	end
+
+	-- The note to sign up with. Blizzard's dialog has it back while it is open,
+	-- which Quick Join can do at any time.
+	local dialog = LFGListApplicationDialog
+	if right.SignUp:IsShown() and not dialog:IsShown() then
+		local anchor = right.SignUp.NoteAnchor
+		Borrow(dialog.Description, 20, function(box)
+			if box:GetParent() ~= anchor then
+				box:SetParent(anchor)
+			end
+			box:SetPoint("TOPLEFT")
+			box:SetWidth(anchor:GetWidth())
+			box.EditBox:SetWidth(anchor:GetWidth() - 18) -- as Blizzard does
+			box.EditBox.Instructions:SetText("Note (optional)")
+		end)
+	else
+		Return(dialog.Description)
 	end
 end
 
@@ -435,6 +455,7 @@ local EVENTS = {
 	"LFG_LIST_APPLICANT_UPDATED",
 	"LFG_LIST_ACTIVE_ENTRY_UPDATE",
 	"LFG_LIST_ENTRY_CREATION_FAILED",
+	"LFG_ROLE_UPDATE",
 	"GROUP_ROSTER_UPDATE",
 	"PARTY_LEADER_CHANGED",
 	"PLAYER_ROLES_ASSIGNED",
@@ -472,6 +493,13 @@ local function Install()
 	hooksecurefunc("PVEFrame_ShowFrame", Evaluate)
 	LFGListFrame:HookScript("OnShow", Evaluate)
 	LFGListFrame:HookScript("OnHide", Deactivate)
+	for _, script in ipairs({ "OnShow", "OnHide" }) do
+		LFGListApplicationDialog:HookScript(script, function()
+			if active then
+				BorrowWidgets()
+			end
+		end)
+	end
 	for _, event in ipairs(EVENTS) do
 		eventFrame:RegisterEvent(event)
 	end

@@ -352,6 +352,15 @@ local function GetUnitRole(unit)
 	return "DAMAGER"
 end
 
+-- The roles to sign up with: those my class can play, and of these the ones
+-- picked. The game keeps the picked roles.
+function Data.GetSignUpRoles()
+	local canTank, canHeal, canDamage = C_LFGList.GetAvailableRoles()
+	local _, tank, healer, damage = GetLFGRoles()
+	return { TANK = canTank, HEALER = canHeal, DAMAGER = canDamage },
+		{ TANK = canTank and tank, HEALER = canHeal and healer, DAMAGER = canDamage and damage }
+end
+
 function Data.GetOwnMembers()
 	local members = {}
 	local units = { "player" }

@@ -303,6 +303,19 @@ function L.CancelApplication(id)
 	FLFG_FIRE("LFG_LIST_APPLICATION_STATUS_UPDATED", id, "cancelled", "applied", "")
 end
 function L.IsCurrentlyApplying() return false end
+function L.ApplyToGroup(id, tank, healer, damage)
+	demo.applied = ("%d %s %s %s %s"):format(id, tostring(tank or false), tostring(healer or false), tostring(damage or false),
+		LFGListApplicationDialog.Description.EditBox:GetText())
+	tinsert(demo.applications, id)
+	FLFG_FIRE("LFG_LIST_APPLICATION_STATUS_UPDATED", id, "applied", "none", "")
+end
+-- Healer is picked, but a warrior cannot be one
+demo.roles = { false, true, true, false }
+function GetLFGRoles() return unpack(demo.roles) end
+function SetLFGRoles(...)
+	demo.roles = { ... }
+	FLFG_FIRE("LFG_ROLE_UPDATE")
+end
 
 function L.HasActiveEntryInfo() return demo.listed end
 function L.GetActiveEntryInfo()
