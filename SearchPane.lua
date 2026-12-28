@@ -257,7 +257,7 @@ local function CreateDetails(row)
 	return details
 end
 
--- The member whose role icon or name the mouse is on, or nil.
+-- The member whose role icon or line the mouse is on, or nil.
 local function GetHoveredMember(row)
 	for _, slot in ipairs(row.Slots) do
 		if slot.member and slot:IsMouseMotionFocus() then
@@ -266,8 +266,8 @@ local function GetHoveredMember(row)
 	end
 	if row.Details and row.Details:IsShown() then
 		for _, line in ipairs(row.Details.Members) do
-			if line.NameHover.member and line.NameHover:IsMouseMotionFocus() then
-				return line.NameHover.member
+			if line:IsShown() and line:IsMouseOver() then
+				return line.member
 			end
 		end
 	end
@@ -278,63 +278,49 @@ local function GetAccount(member)
 	return member and member.friend and member.friend.kind == "bnet" and member.friend.account or nil
 end
 
+-- "Name-Realm" and whether the realm is only the one match on Raider.IO, or nil if
+-- the name or the realm is not known.
+local function GetCharacter(result, member)
+	local name = GetFullName(result, member)
+	if not name or Data.IsSecret(name) then
+		return nil
+	elseif name:find("-", 1, true) then
+		return name, false
+	end
+	local realm = ns.RaiderIO.IsAvailable() and ns.RaiderIO.FindRealm(name)
+	if realm then
+		return name .. "-" .. realm, true
+	end
+end
+
 -- "Whisper <BattleTag>" or "Whisper <Name-Realm>" for a member who does not lead.
 -- Nothing for the player, or when the member's name or realm is not known: without
 -- a realm, the whisper could reach someone else on the player's own.
 local function AddWhisperMember(root, index, result, member)
-	local name = GetFullName(result, member)
-	if member.friend and member.friend.kind == "self" or not name or Data.IsSecret(name) then
+	local account = GetAccount(member)
+	local character, isMatch = GetCharacter(result, member)
+	if member.friend and member.friend.kind == "self" or not (account or character) then
 		return
 	end
-	local account = GetAccount(member)
-	local label, note = name, nil
-	if account then
-		label = member.friend.tag or account
-	elseif not name:find("-", 1, true) then
-		local realm = ns.RaiderIO.IsAvailable() and ns.RaiderIO.FindRealm(name)
-		if not realm then
-			return
-		end
-		name = name .. "-" .. realm
-		label, note = name, "The game does not give this player's realm. This is the only match on Raider.IO."
-	end
-	local button = MenuUtil.CreateButton(WHISPER .. " " .. label, function()
+	local button = MenuUtil.CreateButton(WHISPER .. " " .. (account and (member.friend.tag or account) or character), function()
 		if account then
 			ChatFrameUtil.SendBNetTell(account)
 		else
-			ChatFrameUtil.SendTell(name)
+			ChatFrameUtil.SendTell(character)
 		end
 	end)
-	if note then
+	if isMatch and not account then
 		button:SetTooltip(function(tooltip)
 			GameTooltip_SetTitle(tooltip, WHISPER)
-			GameTooltip_AddNormalLine(tooltip, note)
+			GameTooltip_AddNormalLine(tooltip, "The game does not give this player's realm. This is the only match on Raider.IO.")
 		end)
 	end
 	root:Insert(button, index)
 end
 
--- Blizzard's menu for a search result. It reads resultID from its owner when an
--- item is clicked. Rows get other groups while the menu is open, so it has an
--- owner of its own, or it could report the wrong group.
-local menuOwner
-local function OpenMenu(result, member)
-	if not menuOwner then
-		menuOwner = CreateFrame("Frame", nil, pane)
-		Menu.ModifyMenu("MENU_LFG_FRAME_SEARCH_ENTRY", function(owner, root)
-			if owner == menuOwner then
-				SearchPane.ModifyMenu(root, owner.result, owner.member)
-			end
-		end)
-	end
-	menuOwner.resultID, menuOwner.result, menuOwner.member = result.id, result, member
-	LFGListSearchEntry_CreateContextMenu(menuOwner)
-end
-
 -- Whispers to the leader go to Battle.net if they are a friend there, and the
 -- member under the mouse gets a whisper of their own below.
-function SearchPane.ModifyMenu(root, result, hovered)
-	Friends.Read(result)
+local function AddWhispers(root, result, hovered)
 	local whisperIndex, whisperLeader
 	for index, item in root:EnumerateElementDescriptions() do
 		if MenuUtil.GetElementText(item) == WHISPER_LEADER then
@@ -352,9 +338,39 @@ function SearchPane.ModifyMenu(root, result, hovered)
 		whisperLeader:SetEnabled(true)
 		whisperLeader:SetOnEnter(nil)
 	end
-	if hovered and not hovered.isLeader then
+	if hovered then
 		AddWhisperMember(root, whisperIndex and whisperIndex + 1, result, hovered)
 	end
+end
+
+-- Blizzard's menu for a search result. It reads resultID from its owner when an
+-- item is clicked. Rows get other groups while the menu is open, so it has an
+-- owner of its own, or it could report the wrong group.
+local menuOwner, modify
+local function OpenMenu(result, member)
+	if not menuOwner then
+		menuOwner = CreateFrame("Frame", nil, pane)
+		Menu.ModifyMenu("MENU_LFG_FRAME_SEARCH_ENTRY", function(owner, root)
+			if owner == menuOwner then
+				modify(root)
+			end
+		end)
+	end
+	menuOwner.resultID = result.id
+	Friends.Read(result)
+	if not member or member.isLeader then
+		modify = function(root) AddWhispers(root, result) end
+		LFGListSearchEntry_CreateContextMenu(menuOwner)
+		return
+	end
+	local character = GetCharacter(result, member)
+	ns.MenuLinks.OpenMenu(menuOwner, character, function(logsText)
+		modify = function(root)
+			AddWhispers(root, result, member)
+			ns.MenuLinks.Add(root, menuOwner, character, logsText)
+		end
+		LFGListSearchEntry_CreateContextMenu(menuOwner)
+	end)
 end
 
 -- What the leader wrote about the group.
@@ -444,6 +460,7 @@ local function UpdateDetails(row, result)
 	for index, line in ipairs(details.Members) do
 		local member = members[index]
 		line:SetShown(member ~= nil)
+		line.member = member
 		if member then
 			line.Role:SetAtlas(GetMicroIconForRole(UI.ROLE_NAME[member.role] and member.role or "DAMAGER"))
 			line.Spec:SetText(Data.ClassColor(member.class, (member.spec or "") .. " " .. (member.className or "")))
