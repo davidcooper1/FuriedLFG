@@ -278,7 +278,8 @@ local function GetAccount(member)
 end
 
 -- "Whisper <BattleTag>" or "Whisper <Name-Realm>" for a member who does not lead.
--- Nothing for the player, or when the game does not name the member.
+-- Nothing for the player, or when the member's name or realm is not known: without
+-- a realm, the whisper could reach someone else on the player's own.
 local function AddWhisperMember(root, index, result, member)
 	local name = GetFullName(result, member)
 	if member.friend and member.friend.kind == "self" or not name or Data.IsSecret(name) then
@@ -290,12 +291,11 @@ local function AddWhisperMember(root, index, result, member)
 		label = member.friend.tag or account
 	elseif not name:find("-", 1, true) then
 		local realm = ns.RaiderIO.IsAvailable() and ns.RaiderIO.FindRealm(name)
-		if realm then
-			name = name .. "-" .. realm
-			label, note = name, "The game does not give this player's realm. This is the only match on Raider.IO."
-		else
-			note = "The game does not give this player's realm. Without one, the whisper goes to the player with this name on your own realm."
+		if not realm then
+			return
 		end
+		name = name .. "-" .. realm
+		label, note = name, "The game does not give this player's realm. This is the only match on Raider.IO."
 	end
 	local button = MenuUtil.CreateButton(WHISPER .. " " .. label, function()
 		if account then

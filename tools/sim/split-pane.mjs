@@ -192,8 +192,14 @@ export default async (S, run) => {
   step('click FLFG_MENU(LFG_LIST_REPORT_GROUP_FOR)'); step('wait 0.2');
   step('expect ReportFrame:IsShown() and ReportFrame.reportInfo.groupFinderSearchResultID == 3 and issecurevariable(ReportFrame, "reportInfo") and issecurevariable(ReportFrame.reportInfo, "groupFinderSearchResultID")');
   step('secure ReportFrame:Hide()');
-  rename('Dornan'); // several on Raider.IO
-  whisper(`${group(1)}.Slots[3]`, 'Whisper Dornan', 'Dornan');
+  // No realm, because there are several or none on Raider.IO: only the leader's option
+  for (const name of ['Dornan', 'Nobody']) {
+    rename(name);
+    whisper(`${group(1)}.Slots[3]`, 'Whisper Leader', 'Brannoch-Illidan');
+    step(`click ${group(1)}.Slots[3] RightButton`); step('wait 0.2');
+    step(`secure FLFG_COUNT = 0 for _, item in ipairs({ Menu.GetManager():GetOpenMenu():GetChildren() }) do local text = item:IsVisible() and item.fontString and item.fontString:GetText() if text and text:find("^Whisper") then FLFG_COUNT = FLFG_COUNT + 1 end end`);
+    step('expect FLFG_COUNT == 1');
+  }
   rename('Ashveil');
   secure(`FLFG_FRIENDS = C_LFGList.GetSearchResultFriends
     C_LFGList.GetSearchResultFriends = function(id) if id == 1 then return { "Ash#1122" }, {}, {} end return FLFG_FRIENDS(id) end
