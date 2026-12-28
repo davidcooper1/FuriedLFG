@@ -82,7 +82,7 @@ local function GetBNetCharacters()
 			if game and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID then
 				local short, full = Split(game.characterName, game.realmName)
 				if short then
-					Add(bnetCharacters, short, { full = full, name = account.accountName, tag = account.battleTag, class = game.classFilename })
+					Add(bnetCharacters, short, { full = full, name = account.accountName, account = account.accountName, tag = account.battleTag, class = game.classFilename })
 				end
 			end
 		end
@@ -104,6 +104,7 @@ local function ReadPerson(guid, clubID)
 	local account = C_BattleNet.GetAccountInfoByGUID(guid)
 	if account then
 		person.kind, person.name, person.tag = "bnet", account.accountName or name, account.battleTag
+		person.account = account.accountName
 	elseif C_FriendList.IsFriend(guid) then
 		person.kind = "character"
 	elseif IsGuildMember(guid) then
@@ -371,6 +372,7 @@ end
 
 -- Sets member.friend for the friends among a result's members, and
 -- result.otherFriends to the coloured names of those without a match, or nil.
+-- A Battle.net friend has the account's name to whisper to in friend.account.
 -- Also sets member.fullName, "Name-Realm", where a friend's realm is known.
 -- The first match counts: Battle.net, character friend, guild, community. Only
 -- a Battle.net friend has a tooltip, with the account's name.
@@ -417,7 +419,7 @@ function Friends.Read(result)
 			elseif person then
 				person.isMatched = true
 				member.fullName = person.full
-				member.friend = { kind = person.kind, tag = person.tag, tooltip = person.kind == "bnet" and person.name or nil,
+				member.friend = { kind = person.kind, tag = person.tag, account = person.account, tooltip = person.kind == "bnet" and person.name or nil,
 					community = person.clubID and GetClubName(person.clubID) }
 				if person.kind == "bnet" then
 					numAccounts = numAccounts + 1
@@ -425,7 +427,7 @@ function Friends.Read(result)
 					matchedAccounts[person.tag or ""] = true
 				end
 			elseif account then
-				member.friend = { kind = "bnet", tooltip = account.name, tag = account.tag }
+				member.friend = { kind = "bnet", tooltip = account.name, tag = account.tag, account = account.account }
 				member.fullName = account.full
 				numAccounts = numAccounts + 1
 				matchedAccounts[account.name or ""] = true
