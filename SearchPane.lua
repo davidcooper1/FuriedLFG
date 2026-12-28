@@ -37,6 +37,7 @@ function SearchPane.Search()
 	local panel = GetSearchPanel()
 	expandedID = nil
 	panel.SearchBox:ClearFocus()
+	Filters.GetServer() -- puts back party spots that the game reset, before they are sent
 	LFGListSearchPanel_DoSearch(panel)
 	ns.Refresh()
 end

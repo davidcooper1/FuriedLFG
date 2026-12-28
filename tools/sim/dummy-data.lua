@@ -156,6 +156,7 @@ function L.GetAdvancedFilter()
 	}
 	return CopyTable(filter)
 end
+local hookedSave = L.SaveAdvancedFilter -- with the hook of the addon, which is already loaded
 function L.SaveAdvancedFilter(new) filter = CopyTable(new) end
 
 function demo.Search()
@@ -457,7 +458,10 @@ local function Write(value)
 	for key, item in pairs(value) do parts[#parts + 1] = "[" .. Write(key) .. "]=" .. Write(item) end
 	return "{" .. table.concat(parts, ",") .. "}"
 end
-function L.SaveAdvancedFilter(new) FLFG_SECURE("FLFG_FILTER = " .. Write(new)) end
+function L.SaveAdvancedFilter(new)
+	FLFG_SECURE("FLFG_FILTER = " .. Write(new))
+	hookedSave(new)
+end
 
 -- For Blizzard's own applicant list
 local counts = GetGroupMemberCounts
