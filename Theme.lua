@@ -130,6 +130,24 @@ function UI.RefreshButton(parent, onClick)
 	return button
 end
 
+-- The x that Blizzard has in its search boxes, to clear the text.
+function UI.ClearButton(parent, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetSize(17, 17)
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetAtlas("common-search-clearbutton")
+	button.Icon:SetSize(10, 10)
+	button.Icon:SetPoint("CENTER")
+	button.Icon:SetAlpha(0.5)
+	button:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		onClick(self)
+	end)
+	button:SetScript("OnEnter", function(self) self.Icon:SetAlpha(1) end)
+	button:SetScript("OnLeave", function(self) self.Icon:SetAlpha(0.5) end)
+	return button
+end
+
 -- Blizzard's grey button, for toggles and small actions.
 function UI.GreyButton(parent, width, height, onClick)
 	local button = CreateFrame("Button", nil, parent, "UIMenuButtonStretchTemplate")
@@ -204,6 +222,30 @@ function UI.RoleButton(parent, onClick)
 		self.role = role
 		self.Icon:SetAtlas(GetMicroIconForRole(role))
 	end
+	return button
+end
+
+-- A role to pick, as in Blizzard's sign-up dialog: the role icon with a check box
+-- on its corner. Both can be clicked.
+function UI.RoleCheck(parent, role, size, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetSize(size, size)
+	button:SetNormalAtlas(GetIconForRole(role, false), TextureKitConstants.IgnoreAtlasSize)
+	local check = CreateFrame("CheckButton", nil, button)
+	button.Check = check
+	check:SetSize(20, 19)
+	check:SetPoint("BOTTOMLEFT", -5, -3)
+	check:SetNormalAtlas("checkbox-minimal")
+	check:SetPushedAtlas("checkbox-minimal")
+	check:SetCheckedTexture("checkmark-minimal")
+	check:GetCheckedTexture():SetAtlas("checkmark-minimal")
+	check:SetScript("OnClick", function(self)
+		PlaySound(self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+		onClick()
+	end)
+	button:SetScript("OnClick", function() check:Click() end)
+	UI.Tooltip(button, UI.ROLE_NAME[role])
+	UI.Tooltip(check, UI.ROLE_NAME[role])
 	return button
 end
 

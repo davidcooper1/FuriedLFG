@@ -2,11 +2,12 @@ local addonName, ns = ...
 
 -- Right half of the split pane, first tab. While the group is listed it shows
 -- the listing and its applicants. Otherwise it is called "Applications" and shows
--- a row that opens the page to list a key (KeyForm.lua), and the groups I
--- applied to. On that page the list holds the keys of the group.
+-- the roles and the note to sign up with, the groups I applied to, and at the
+-- bottom a row that opens the page to list a key (KeyForm.lua). On that page the
+-- list holds the keys of the group.
 --
--- Edit, Delist and Auto Accept are Blizzard's own buttons, moved here by
--- SplitPane.lua.
+-- Edit, Delist, Auto Accept and the note are Blizzard's own, moved here by
+-- SplitPane.lua. The game takes the note from Blizzard's field only.
 
 local UI, Data, Keys, KeyForm, Friends = ns.UI, ns.Data, ns.Keys, ns.KeyForm, ns.Friends
 local ApplicantPane = {}
@@ -15,6 +16,8 @@ ns.ApplicantPane = ApplicantPane
 local MEMBER_HEIGHT = 38
 local HEADER_HEIGHT = 20
 local TOGETHER_HEIGHT = 15
+local LIST_KEY_HEIGHT = 48
+local ROLE_SIZE, ROLE_GAP = 40, 18
 
 local KEYSTONE_ICON = "Interface\\Icons\\INV_Relics_Hourglass"
 
@@ -336,7 +339,40 @@ local function UpdateKeyPage()
 	return rows, #rows == 0 and "You have no key. Choose any dungeon above." or nil
 end
 
+-- Only the roles my class can play, centred.
+local function UpdateRoles()
+	local available, picked = Data.GetPickedRoles()
+	local shown = {}
+	for _, role in ipairs(Data.ROLES) do
+		local button = pane.SignUp.Roles[role]
+		button:SetShown(available[role])
+		button.Check:SetChecked(picked[role])
+		if available[role] then
+			tinsert(shown, button)
+		end
+	end
+	local width = #shown * (ROLE_SIZE + ROLE_GAP) - ROLE_GAP
+	for index, button in ipairs(shown) do
+		button:SetPoint("TOPLEFT", pane.SignUp, "TOP", (index - 1) * (ROLE_SIZE + ROLE_GAP) - width / 2, -6)
+	end
+end
+
+-- Roles my class cannot play keep what the game has for them.
+local function SaveRoles()
+	local available = Data.GetPickedRoles()
+	local leader, tank, healer, damage = GetLFGRoles()
+	local function Get(role, saved)
+		if available[role] then
+			return pane.SignUp.Roles[role].Check:GetChecked()
+		end
+		return saved
+	end
+	SetLFGRoles(leader, Get("TANK", tank), Get("HEALER", healer), Get("DAMAGER", damage))
+	ns.Refresh()
+end
+
 local function UpdateUnlisted()
+	UpdateRoles()
 	local key = Keys.GetOwnKey()
 	local row = pane.ListKey
 	if key then
@@ -378,18 +414,19 @@ function ApplicantPane.Update()
 		top = KeyForm.frame
 		rows, message = UpdateKeyPage()
 	else
-		top = pane.ListKey
+		top = pane.SignUp
 		rows, message = UpdateUnlisted()
 	end
 
 	pane.Card:SetShown(isListed)
-	pane.ListKey:SetShown(top == pane.ListKey)
+	pane.SignUp:SetShown(top == pane.SignUp)
+	pane.ListKey:SetShown(top == pane.SignUp)
 	pane.Message:SetText(message or "")
 	pane.List:SetRows(rows)
 	local showFooter = isListed and not LFGListUtil_IsEntryEmpowered()
 	pane.Footer:SetShown(showFooter)
 	pane.List:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -6)
-	pane.List:SetPoint("BOTTOMRIGHT", -4, showFooter and 28 or 8)
+	pane.List:SetPoint("BOTTOMRIGHT", -4, top == pane.SignUp and LIST_KEY_HEIGHT + 14 or showFooter and 28 or 8)
 
 	pane.tabLabel = isListed and "Applicants" or KeyForm.IsOpen() and "List a key" or "Applications"
 	pane.tabCount = count or 0
@@ -436,11 +473,40 @@ function ApplicantPane.Create(parent)
 	card.Need = UI.Text(card, "GameFontHighlightSmall", "white")
 	card.Need:SetPoint("BOTTOMLEFT", 8, 9)
 
+	local signUp = CreateFrame("Frame", nil, pane)
+	pane.SignUp = signUp
+	signUp:SetHeight(94)
+	signUp:SetPoint("TOPLEFT", 8, -8)
+	signUp:SetPoint("TOPRIGHT", -8, -8)
+	UI.RowSkin(signUp)
+	signUp.Roles = {}
+	for _, role in ipairs(Data.ROLES) do
+		signUp.Roles[role] = UI.RoleCheck(signUp, role, ROLE_SIZE, SaveRoles)
+	end
+	-- The border of the note is 5 wider than the frame on every side.
+	signUp.NoteAnchor = CreateFrame("Frame", nil, signUp)
+	signUp.NoteAnchor:SetPoint("BOTTOMLEFT", 13, 11)
+	signUp.NoteAnchor:SetPoint("BOTTOMRIGHT", -13, 11)
+	signUp.NoteAnchor:SetHeight(28)
+	-- In the margin that Blizzard leaves for a scroll bar. Addons cannot write in
+	-- the note, but they can have the game clear it.
+	signUp.ClearNote = UI.ClearButton(signUp, function()
+		C_LFGList.ClearApplicationTextFields()
+	end)
+	signUp.ClearNote:SetPoint("RIGHT", signUp.NoteAnchor, "RIGHT", 1, 0)
+	UI.Tooltip(signUp.ClearNote, "Clear the note")
+	local note = LFGListApplicationDialog.Description.EditBox
+	local function UpdateClearNote()
+		signUp.ClearNote:SetShown(note:GetText() ~= "")
+	end
+	note:HookScript("OnTextChanged", UpdateClearNote)
+	UpdateClearNote()
+
 	local row = CreateFrame("Button", nil, pane)
 	pane.ListKey = row
-	row:SetHeight(48)
-	row:SetPoint("TOPLEFT", 8, -8)
-	row:SetPoint("TOPRIGHT", -8, -8)
+	row:SetHeight(LIST_KEY_HEIGHT)
+	row:SetPoint("BOTTOMLEFT", 8, 8)
+	row:SetPoint("BOTTOMRIGHT", -8, 8)
 	UI.RowSkin(row, true)
 	row:SetScript("OnClick", function()
 		UI.PlayClick()
