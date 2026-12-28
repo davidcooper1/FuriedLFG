@@ -165,12 +165,49 @@ export default async (S, run) => {
     end
   end
   LFGList_ReportAdvertisement = function(id) FLFG_REPORTED = "ad " .. id end
-  ChatFrameUtil.SendTell = function(name) FLFG_WHISPERED = name end`);
+  ChatFrameUtil.SendTell = function(name) FLFG_WHISPERED = name end
+  ChatFrameUtil.SendBNetTell = function(name) FLFG_WHISPERED = "bnet " .. name end`);
   const menu = text => { step(`click ${group(4)} RightButton`); step('wait 0.2'); step(`expect not ${group(4)}.Details or not ${group(4)}.Details:IsShown()`); if (text) { step(`click FLFG_MENU(${text})`); step('wait 0.2'); } };
   menu('WHISPER_LEADER');
   step('expect FLFG_WHISPERED == FLFG_DEMO.results[4].leaderName and FLFG_WHISPERED ~= nil');
   menu('REPORT_GROUP_FINDER_ADVERTISEMENT');
   step('expect FLFG_REPORTED == "ad 4"');
+  // On a member who does not lead: a whisper to them too, to Battle.net if they are a friend there
+  const whisper = (frame, label, target) => {
+    step('key ESCAPE'); step('wait 0.2'); step('secure FLFG_WHISPERED = nil if not PVEFrame:IsShown() then PVEFrame_ShowFrame("GroupFinderFrame", "LFGListPVEStub") end'); step('wait 0.3');
+    step(`click ${frame} RightButton`); step('wait 0.2');
+    if (!target) { step(`expect not FLFG_MENU("${label}")`); return; }
+    step(`click FLFG_MENU("${label}")`); step('wait 0.2');
+    step(`expect FLFG_WHISPERED == "${target}"`);
+  };
+  whisper(`${group(3)}.Slots[2]`, 'Whisper Leader', 'bnet Korr'); // the leader is a Battle.net friend
+  whisper(`${group(3)}.Slots[2]`, 'Whisper Korr#1122');
+  whisper(`${group(3)}.Slots[3]`, 'Whisper Leader', 'bnet Korr');
+  whisper(`${group(3)}.Slots[3]`, 'Whisper Vexley-Stormrage', 'Vexley-Stormrage');
+  whisper(`${group(3)}.Slots[1]`, 'Whisper Brakka-Area52', 'Brakka-Area52');
+  whisper(`${group(1)}.Slots[3]`, 'Whisper Ashveil-Dalaran', 'Ashveil-Dalaran'); // only match on Raider.IO
+  whisper(`${group(1)}.Slots[3]`, 'Whisper Leader', 'Brannoch-Illidan');
+  // The added option must not taint a report
+  step(`click ${group(3)}.Slots[3] RightButton`); step('wait 0.2');
+  step('click FLFG_MENU(LFG_LIST_REPORT_GROUP_FOR)'); step('wait 0.2');
+  step('expect ReportFrame:IsShown() and ReportFrame.reportInfo.groupFinderSearchResultID == 3 and issecurevariable(ReportFrame, "reportInfo") and issecurevariable(ReportFrame.reportInfo, "groupFinderSearchResultID")');
+  step('secure ReportFrame:Hide()');
+  rename('Dornan'); // several on Raider.IO
+  whisper(`${group(1)}.Slots[3]`, 'Whisper Dornan', 'Dornan');
+  rename('Ashveil');
+  secure(`FLFG_FRIENDS = C_LFGList.GetSearchResultFriends
+    C_LFGList.GetSearchResultFriends = function(id) if id == 1 then return { "Ash#1122" }, {}, {} end return FLFG_FRIENDS(id) end
+    FLFG_DEMO.results[1].numBNetFriends = 1 FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 1)`);
+  step('wait 0.3');
+  whisper(`${group(1)}.Slots[3]`, 'Whisper Ash#1122', 'bnet Ash');
+  step(`click ${group(1)}.Slots[3] RightButton`); step('wait 0.2');
+  step(`shot ${path.join(shots, '2m-menu-member.png')}`);
+  step('key ESCAPE'); step('wait 0.2');
+  step(`click ${group(1)}`); step('wait 0.3');
+  whisper(`${group(1)}.Details.Members[3].NameHover`, 'Whisper Ash#1122', 'bnet Ash');
+  step(`click ${group(1)}`); step('wait 0.3');
+  secure(`C_LFGList.GetSearchResultFriends = FLFG_FRIENDS FLFG_DEMO.results[1].numBNetFriends = 0 FLFG_FIRE("LFG_LIST_SEARCH_RESULT_UPDATED", 1)`);
+  step('wait 0.3');
   menu();
   shot('2j-menu.png');
   step(`secure ${NS}.Search.List.ScrollBox:ScrollToEnd()`); step('wait 0.2');

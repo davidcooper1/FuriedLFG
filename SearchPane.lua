@@ -256,14 +256,104 @@ local function CreateDetails(row)
 	return details
 end
 
+-- The member whose role icon or name the mouse is on, or nil.
+local function GetHoveredMember(row)
+	for _, slot in ipairs(row.Slots) do
+		if slot.member and slot:IsMouseMotionFocus() then
+			return slot.member
+		end
+	end
+	if row.Details and row.Details:IsShown() then
+		for _, line in ipairs(row.Details.Members) do
+			if line.NameHover.member and line.NameHover:IsMouseMotionFocus() then
+				return line.NameHover.member
+			end
+		end
+	end
+end
+
+-- The Battle.net account to whisper to, if the member is a Battle.net friend.
+local function GetAccount(member)
+	return member and member.friend and member.friend.kind == "bnet" and member.friend.account or nil
+end
+
+-- "Whisper <BattleTag>" or "Whisper <Name-Realm>" for a member who does not lead.
+-- Nothing for the player, or when the game does not name the member.
+local function AddWhisperMember(root, index, result, member)
+	local name = GetFullName(result, member)
+	if member.friend and member.friend.kind == "self" or not name or Data.IsSecret(name) then
+		return
+	end
+	local account = GetAccount(member)
+	local label, note = name, nil
+	if account then
+		label = member.friend.tag or account
+	elseif not name:find("-", 1, true) then
+		local realm = ns.RaiderIO.IsAvailable() and ns.RaiderIO.FindRealm(name)
+		if realm then
+			name = name .. "-" .. realm
+			label, note = name, "The game does not give this player's realm. This is the only match on Raider.IO."
+		else
+			note = "The game does not give this player's realm. Without one, the whisper goes to the player with this name on your own realm."
+		end
+	end
+	local button = MenuUtil.CreateButton(WHISPER .. " " .. label, function()
+		if account then
+			ChatFrameUtil.SendBNetTell(account)
+		else
+			ChatFrameUtil.SendTell(name)
+		end
+	end)
+	if note then
+		button:SetTooltip(function(tooltip)
+			GameTooltip_SetTitle(tooltip, WHISPER)
+			GameTooltip_AddNormalLine(tooltip, note)
+		end)
+	end
+	root:Insert(button, index)
+end
+
 -- Blizzard's menu for a search result. It reads resultID from its owner when an
 -- item is clicked. Rows get other groups while the menu is open, so it has an
 -- owner of its own, or it could report the wrong group.
 local menuOwner
-local function OpenMenu(resultID)
-	menuOwner = menuOwner or CreateFrame("Frame", nil, pane)
-	menuOwner.resultID = resultID
+local function OpenMenu(result, member)
+	if not menuOwner then
+		menuOwner = CreateFrame("Frame", nil, pane)
+		Menu.ModifyMenu("MENU_LFG_FRAME_SEARCH_ENTRY", function(owner, root)
+			if owner == menuOwner then
+				SearchPane.ModifyMenu(root, owner.result, owner.member)
+			end
+		end)
+	end
+	menuOwner.resultID, menuOwner.result, menuOwner.member = result.id, result, member
 	LFGListSearchEntry_CreateContextMenu(menuOwner)
+end
+
+-- Whispers to the leader go to Battle.net if they are a friend there, and the
+-- member under the mouse gets a whisper of their own below.
+function SearchPane.ModifyMenu(root, result, hovered)
+	Friends.Read(result)
+	local whisperIndex, whisperLeader
+	for index, item in root:EnumerateElementDescriptions() do
+		if MenuUtil.GetElementText(item) == WHISPER_LEADER then
+			whisperIndex, whisperLeader = index, item
+		end
+	end
+	local leader
+	for _, member in ipairs(result.members) do
+		leader = leader or member.isLeader and member or nil
+	end
+	local account = GetAccount(leader)
+	if whisperLeader and account then
+		whisperLeader:SetResponder(function() ChatFrameUtil.SendBNetTell(account) end)
+		-- Blizzard disables it when the game does not name the leader.
+		whisperLeader:SetEnabled(true)
+		whisperLeader:SetOnEnter(nil)
+	end
+	if hovered and not hovered.isLeader then
+		AddWhisperMember(root, whisperIndex and whisperIndex + 1, result, hovered)
+	end
 end
 
 -- What the leader wrote about the group.
@@ -310,7 +400,7 @@ local function CreateRow(row)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
 		if button == "RightButton" then
-			OpenMenu(self.data.id)
+			OpenMenu(self.data, GetHoveredMember(self))
 			return
 		end
 		UI.PlayClick()
