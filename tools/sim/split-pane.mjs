@@ -203,8 +203,18 @@ export default async (S, run) => {
   step(`expect ${pane}.ListKey:GetBottom() - ${pane}:GetBottom() < 10`);
   step(`expect ${note}.EditBox.Instructions:GetText() == "Note (optional)" and ${note}.EditBox.Instructions:IsVisible()`);
   step(`expect ${roles}.TANK:IsShown() and ${roles}.TANK.Check:GetChecked() and not ${roles}.HEALER:IsShown() and not ${roles}.DAMAGER.Check:GetChecked()`);
-  // No role: no sign-up. The role my class cannot play stays as it was
+  // Without a pick, the role of my spec is selected, also after a change of spec
+  step('secure FLFG_SPEC_ROLE = "DAMAGER" GetSpecializationRole = function() return FLFG_SPEC_ROLE end');
   step(`click ${roles}.TANK`); step('wait 0.3');
+  const isPicked = (tank, damage) => step(`expect ${tank ? '' : 'not '}${roles}.TANK.Check:GetChecked() and ${damage ? '' : 'not '}${roles}.DAMAGER.Check:GetChecked() and ${group(1)}.Details.SignUp:IsEnabled()`);
+  isPicked(false, true);
+  step(`click ${roles}.DAMAGER`); step('wait 0.3');
+  isPicked(false, true);
+  step('secure FLFG_DEMO.roles[4] = false FLFG_SPEC_ROLE = "TANK" FLFG_FIRE("PLAYER_SPECIALIZATION_CHANGED", "player")'); step('wait 0.3');
+  isPicked(true, false);
+  step('expect not FLFG_DEMO.roles[2] and not FLFG_DEMO.roles[4]');
+  // No spec: no sign-up. The role my class cannot play stays as it was
+  step('secure FLFG_SPEC_ROLE = nil FLFG_FIRE("LFG_ROLE_UPDATE")'); step('wait 0.3');
   step(`expect not ${group(1)}.Details.SignUp:IsEnabled() and ${group(1)}.Details.SignUp.problem == LFG_LIST_MUST_SELECT_ROLE`);
   step(`click ${roles}.TANK.Check`); step('wait 0.3');
   step(`click ${roles}.DAMAGER`); step('wait 0.3');
