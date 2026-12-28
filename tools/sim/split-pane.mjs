@@ -498,6 +498,30 @@ export default async (S, run) => {
   right(3); states('Any Any Any Any Any');
   step('expect not C_LFGList.GetAdvancedFilter().needsDamage');
   right(3); states('Any Any Any Any Any');
+  // The game resets the party spots by itself: they come back while the roles in the group are the same
+  const reset = 'secure for _, key in ipairs({ "needsTank", "needsHealer", "needsDamage", "hasTank", "hasHealer" }) do FLFG_FILTER[key] = false end FLFG_FIRE("GROUP_ROSTER_UPDATE")';
+  step(`click ${F}.Spots[1]`); step('wait 0.2'); step(`click ${F}.Spots[4]`); step('wait 0.2');
+  states('Open Any Open Open Any');
+  step(reset); step('wait 0.3');
+  states('Open Any Open Open Any');
+  step('expect C_LFGList.GetAdvancedFilter().needsTank and C_LFGList.GetAdvancedFilter().needsDamage');
+  // Also when it happens right before a search
+  step(reset); step(`click ${F}.Search`);
+  step('expect C_LFGList.GetAdvancedFilter().needsTank');
+  step('wait 1');
+  // Other roles: the reset stands. The same roles again: the spots are back
+  step('secure FLFG_ROLES = UnitGroupRolesAssigned UnitGroupRolesAssigned = function() return "HEALER" end');
+  step(reset); step('wait 0.3');
+  states('Any Any Any Any Any');
+  step('secure UnitGroupRolesAssigned = FLFG_ROLES FLFG_FIRE("GROUP_ROSTER_UPDATE")'); step('wait 0.3');
+  states('Open Any Open Open Any');
+  // Cleared by hand, or in Blizzard's menu: stays cleared
+  right(1); right(3);
+  step('secure FLFG_FIRE("GROUP_ROSTER_UPDATE")'); step('wait 0.3');
+  states('Any Any Any Any Any');
+  step('secure local f = C_LFGList.GetAdvancedFilter() f.hasHealer = true C_LFGList.SaveAdvancedFilter(f) FLFG_FIRE("GROUP_ROSTER_UPDATE")'); step('wait 0.3');
+  states('Any Filled Any Any Any');
+  right(2); states('Any Any Any Any Any');
   step(`click ${F}.Spots[3]`); step('wait 0.2');
   step(`lua FuriedLFGSplitPane.Filters.Scroll:SetVerticalScroll(FuriedLFGSplitPane.Filters.Scroll:GetVerticalScrollRange())`);
   step('wait 0.2');

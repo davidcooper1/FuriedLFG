@@ -42,8 +42,63 @@ local function Local()
 	return db.filters
 end
 
+-- The party spots in the game's filter can go back to "any" without a click.
+-- Nothing in Blizzard's Lua code or this addon does that, so the last spots that
+-- were saved are kept here and put back. Every save from Lua is seen by the hook,
+-- also one from Blizzard's menu, so a difference is the game's own reset. That
+-- stands while the roles in the group are not the ones the spots were saved with.
+local SPOT_FIELDS = { "needsTank", "needsHealer", "needsDamage", "hasTank", "hasHealer" }
+local savedSpots, savedRoles
+local isRefused = false -- the game did not take the spots back
+
+local function GetOwnRoles()
+	local own = Data.CountRoles(Data.GetOwnMembers())
+	return ("%d-%d-%d"):format(own.TANK, own.HEALER, own.DAMAGER)
+end
+
+local function RememberSpots(server)
+	savedSpots, savedRoles, isRefused = {}, GetOwnRoles(), false
+	for _, field in ipairs(SPOT_FIELDS) do
+		savedSpots[field] = server[field] or false
+	end
+end
+hooksecurefunc(C_LFGList, "SaveAdvancedFilter", RememberSpots)
+
+local function HasSavedSpots(server)
+	for _, field in ipairs(SPOT_FIELDS) do
+		if (server[field] or false) ~= savedSpots[field] then
+			return false
+		end
+	end
+	return true
+end
+
 function Filters.GetServer()
-	return C_LFGList.GetAdvancedFilter()
+	local server = C_LFGList.GetAdvancedFilter()
+	if not savedSpots then
+		-- Spots from an earlier session. Without any there is nothing to keep, and
+		-- the game may not have loaded its filter yet.
+		for _, field in ipairs(SPOT_FIELDS) do
+			if server[field] then
+				RememberSpots(server)
+				break
+			end
+		end
+		return server
+	end
+	if HasSavedSpots(server) or GetOwnRoles() ~= savedRoles then
+		return server
+	end
+	for _, field in ipairs(SPOT_FIELDS) do
+		server[field] = savedSpots[field]
+	end
+	if not isRefused then
+		C_LFGList.SaveAdvancedFilter(server)
+		isRefused = not HasSavedSpots(C_LFGList.GetAdvancedFilter())
+		ns.Debug("the game reset the party filter, roles " .. savedRoles .. ";",
+			isRefused and "it did not take it back" or "put it back")
+	end
+	return server
 end
 
 local function SaveServer(server)
