@@ -203,16 +203,15 @@ export default async (S, run) => {
   step(`expect ${pane}.ListKey:GetBottom() - ${pane}:GetBottom() < 10`);
   step(`expect ${note}.EditBox.Instructions:GetText() == "Note (optional)" and ${note}.EditBox.Instructions:IsVisible()`);
   step(`expect ${roles}.TANK:IsShown() and ${roles}.TANK.Check:GetChecked() and not ${roles}.HEALER:IsShown() and not ${roles}.DAMAGER.Check:GetChecked()`);
-  // Without a pick, the role of my spec is selected, also after a change of spec
+  // The selection can be empty. Signing up then takes the role of my spec
   step('secure FLFG_SPEC_ROLE = "DAMAGER" GetSpecializationRole = function() return FLFG_SPEC_ROLE end');
   step(`click ${roles}.TANK`); step('wait 0.3');
-  const isPicked = (tank, damage) => step(`expect ${tank ? '' : 'not '}${roles}.TANK.Check:GetChecked() and ${damage ? '' : 'not '}${roles}.DAMAGER.Check:GetChecked() and ${group(1)}.Details.SignUp:IsEnabled()`);
-  isPicked(false, true);
-  step(`click ${roles}.DAMAGER`); step('wait 0.3');
-  isPicked(false, true);
-  step('secure FLFG_DEMO.roles[4] = false FLFG_SPEC_ROLE = "TANK" FLFG_FIRE("PLAYER_SPECIALIZATION_CHANGED", "player")'); step('wait 0.3');
-  isPicked(true, false);
-  step('expect not FLFG_DEMO.roles[2] and not FLFG_DEMO.roles[4]');
+  step(`expect not ${roles}.TANK.Check:GetChecked() and not ${roles}.DAMAGER.Check:GetChecked() and ${group(1)}.Details.SignUp:IsEnabled()`);
+  step('secure FLFG_DEMO.applications = {}');
+  step(`click ${group(1)}.Details.SignUp`); step('wait 0.3');
+  step('expect FLFG_DEMO.applied == "1 false false true "');
+  step(`expect not ${roles}.DAMAGER.Check:GetChecked() and not FLFG_DEMO.roles[2] and FLFG_DEMO.roles[3] and not FLFG_DEMO.roles[4]`);
+  step('secure FLFG_DEMO.applications = { 6, 8 } FLFG_FIRE("LFG_LIST_APPLICATION_STATUS_UPDATED", 1, "cancelled", "applied", "")'); step('wait 0.3');
   // No spec: no sign-up. The role my class cannot play stays as it was
   step('secure FLFG_SPEC_ROLE = nil FLFG_FIRE("LFG_ROLE_UPDATE")'); step('wait 0.3');
   step(`expect not ${group(1)}.Details.SignUp:IsEnabled() and ${group(1)}.Details.SignUp.problem == LFG_LIST_MUST_SELECT_ROLE`);

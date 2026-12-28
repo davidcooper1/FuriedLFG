@@ -341,7 +341,7 @@ end
 
 -- Only the roles my class can play, centred.
 local function UpdateRoles()
-	local available, picked = Data.GetSignUpRoles()
+	local available, picked = Data.GetPickedRoles()
 	local shown = {}
 	for _, role in ipairs(Data.ROLES) do
 		local button = pane.SignUp.Roles[role]
@@ -359,7 +359,7 @@ end
 
 -- Roles my class cannot play keep what the game has for them.
 local function SaveRoles()
-	local available = Data.GetSignUpRoles()
+	local available = Data.GetPickedRoles()
 	local leader, tank, healer, damage = GetLFGRoles()
 	local function Get(role, saved)
 		if available[role] then

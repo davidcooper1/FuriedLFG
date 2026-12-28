@@ -352,14 +352,19 @@ local function GetUnitRole(unit)
 	return "DAMAGER"
 end
 
--- The roles to sign up with: those my class can play, and of these the ones
--- picked, or the role of my spec if there are none. The game keeps the picked
--- roles; the default is not saved, so that it follows the spec.
-function Data.GetSignUpRoles()
+-- The roles my class can play, and of these the ones picked, which can be none.
+-- The game keeps the picked roles.
+function Data.GetPickedRoles()
 	local canTank, canHeal, canDamage = C_LFGList.GetAvailableRoles()
 	local _, tank, healer, damage = GetLFGRoles()
 	local available = { TANK = canTank, HEALER = canHeal, DAMAGER = canDamage }
-	local picked = { TANK = canTank and tank, HEALER = canHeal and healer, DAMAGER = canDamage and damage }
+	return available, { TANK = canTank and tank, HEALER = canHeal and healer, DAMAGER = canDamage and damage }
+end
+
+-- The roles to sign up with: the ones picked, or the role of my spec if there
+-- are none.
+function Data.GetSignUpRoles()
+	local available, picked = Data.GetPickedRoles()
 	if not (picked.TANK or picked.HEALER or picked.DAMAGER) then
 		local spec = C_SpecializationInfo.GetSpecialization()
 		local role = spec and GetSpecializationRole(spec)

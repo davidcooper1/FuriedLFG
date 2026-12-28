@@ -90,7 +90,7 @@ end
 -- Blizzard's LFGListSearchPanel_UpdateButtonStatus.
 local function GetSignUpProblem()
 	local _, active = C_LFGList.GetNumApplications()
-	local available, picked = Data.GetSignUpRoles()
+	local available, roles = Data.GetSignUpRoles()
 	if C_LFGList.HasActiveEntryInfo() then
 		return "Delist your own group before you sign up for another one."
 	end
@@ -105,7 +105,7 @@ local function GetSignUpProblem()
 		return LFG_LIST_HIT_MAX_APPLICATIONS:format(MAX_LFG_LIST_APPLICATIONS)
 	elseif not (available.TANK or available.HEALER or available.DAMAGER) then
 		return LFG_LIST_MUST_CHOOSE_SPEC
-	elseif not (picked.TANK or picked.HEALER or picked.DAMAGER) then
+	elseif not (roles.TANK or roles.HEALER or roles.DAMAGER) then
 		return LFG_LIST_MUST_SELECT_ROLE
 	elseif GroupHasOfflineMember(LE_PARTY_CATEGORY_HOME) then
 		return LFG_LIST_OFFLINE_MEMBER
@@ -116,8 +116,8 @@ end
 -- first tab (ApplicantPane.lua). The game reads the note from its field.
 local function SignUp(row)
 	if LFGListSearchPanelUtil_CanSelectResult(row.data.id) then
-		local _, picked = Data.GetSignUpRoles()
-		C_LFGList.ApplyToGroup(row.data.id, picked.TANK, picked.HEALER, picked.DAMAGER)
+		local _, roles = Data.GetSignUpRoles()
+		C_LFGList.ApplyToGroup(row.data.id, roles.TANK, roles.HEALER, roles.DAMAGER)
 	end
 end
 
