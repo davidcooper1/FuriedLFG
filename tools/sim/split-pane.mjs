@@ -195,11 +195,47 @@ export default async (S, run) => {
   step(`expect ${group(6)}.data.friends == 0`);
 
   step(`click ${group(1)}`); step('wait 0.3');
-  step(`click ${group(1)}.Details.SignUp`);
-  step('wait 0.2');
-  visible('LFGListApplicationDialog');
-  step('expect LFGListApplicationDialog.resultID == 1');
-  step('secure StaticPopupSpecial_Hide(LFGListApplicationDialog)');
+  // Roles and note at the top, my applications between them and List a key?
+  const pane = `${NS}.Applicants`, roles = `${pane}.SignUp.Roles`;
+  const dialog = 'LFGListApplicationDialog', note = `${dialog}.Description`;
+  visible(note);
+  step(`expect ${pane}.SignUp:GetBottom() > ${pane}.List:GetTop() and ${pane}.List:GetBottom() > ${pane}.ListKey:GetTop()`);
+  step(`expect ${pane}.ListKey:GetBottom() - ${pane}:GetBottom() < 10`);
+  step(`expect ${note}.EditBox.Instructions:GetText() == "Note (optional)" and ${note}.EditBox.Instructions:IsVisible()`);
+  step(`expect ${roles}.TANK:IsShown() and ${roles}.TANK.Check:GetChecked() and not ${roles}.HEALER:IsShown() and not ${roles}.DAMAGER.Check:GetChecked()`);
+  // The selection can be empty. Signing up then takes the role of my spec
+  step('secure FLFG_SPEC_ROLE = "DAMAGER" GetSpecializationRole = function() return FLFG_SPEC_ROLE end');
+  step(`click ${roles}.TANK`); step('wait 0.3');
+  step(`expect not ${roles}.TANK.Check:GetChecked() and not ${roles}.DAMAGER.Check:GetChecked() and ${group(1)}.Details.SignUp:IsEnabled()`);
+  step('secure FLFG_DEMO.applications = {}');
+  step(`click ${group(1)}.Details.SignUp`); step('wait 0.3');
+  step('expect FLFG_DEMO.applied == "1 false false true "');
+  step(`expect not ${roles}.DAMAGER.Check:GetChecked() and not FLFG_DEMO.roles[2] and FLFG_DEMO.roles[3] and not FLFG_DEMO.roles[4]`);
+  step('secure FLFG_DEMO.applications = { 6, 8 } FLFG_FIRE("LFG_LIST_APPLICATION_STATUS_UPDATED", 1, "cancelled", "applied", "")'); step('wait 0.3');
+  // No spec: no sign-up. The role my class cannot play stays as it was
+  step('secure FLFG_SPEC_ROLE = nil FLFG_FIRE("LFG_ROLE_UPDATE")'); step('wait 0.3');
+  step(`expect not ${group(1)}.Details.SignUp:IsEnabled() and ${group(1)}.Details.SignUp.problem == LFG_LIST_MUST_SELECT_ROLE`);
+  step(`click ${roles}.TANK.Check`); step('wait 0.3');
+  step(`click ${roles}.DAMAGER`); step('wait 0.3');
+  step('expect FLFG_DEMO.roles[2] and FLFG_DEMO.roles[3] and FLFG_DEMO.roles[4]');
+  const clear = `${pane}.SignUp.ClearNote`;
+  step(`expect not ${clear}:IsShown()`);
+  step(`click ${note}.EditBox`); step('type Kick and stops, on voice'); step('key ESCAPE'); step('wait 0.2');
+  step('secure FLFG_DEMO.applications = { 6, 8, 9, 10 }');
+  step(`click ${group(1)}.Details.SignUp`); step('wait 0.3');
+  step('expect FLFG_DEMO.applied == "1 true false true Kick and stops, on voice"');
+  step(`expect not ${dialog}:IsShown()`);
+  shot('2l-signed-up.png');
+  // The x clears the note
+  step(`expect ${clear}:IsVisible()`);
+  step(`click ${clear}`); step('wait 0.2');
+  step(`expect ${note}.EditBox:GetText() == "" and not ${clear}:IsShown() and ${note}.EditBox.Instructions:IsVisible()`);
+  // Quick Join opens Blizzard's dialog: it has its note back until it closes
+  const isBack = `${note}:GetParent() == ${dialog} and ${note}.EditBox.Instructions:GetText() == LFG_LIST_NOTE_TO_LEADER and math.abs(${note}:GetWidth() - 210) < 1`;
+  step(`secure LFGListApplicationDialog_Show(${dialog}, 2)`); step('wait 0.2');
+  step(`expect ${isBack}`);
+  step(`secure StaticPopupSpecial_Hide(${dialog})`); step('wait 0.2');
+  step(`expect ${note}:GetParent() == ${pane}.SignUp.NoteAnchor`);
 
   // LibKeystone kept the simulator's empty Ambiguate, so load it again with the one above.
   // It is not in this repository: copy it to Libs/LibKeystone first (see .pkgmeta).
@@ -286,7 +322,7 @@ export default async (S, run) => {
     LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseDown", Reset) LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseUp", Reset)`);
   step('secure FLFG_DEMO.oneCall = true FLFG_DEMO.used = false');
   step('click LFGListFrame.SearchPanel.BackButton'); step('wait 0.3');
-  step(`expect not ${NS}:IsVisible()`);
+  step(`expect not ${NS}:IsVisible() and ${isBack}`);
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
   visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.NotKey`);
