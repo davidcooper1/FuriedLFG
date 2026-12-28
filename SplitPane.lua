@@ -147,6 +147,7 @@ local function BorrowWidgets()
 			box.EditBox:SetWidth(anchor:GetWidth() - 18) -- as Blizzard does
 			box.EditBox.Instructions:SetText("Note (optional)")
 		end)
+		right.SignUp.ClearNote:SetFrameLevel(split:GetFrameLevel() + 30) -- above the note
 	else
 		Return(dialog.Description)
 	end

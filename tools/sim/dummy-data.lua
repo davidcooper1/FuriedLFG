@@ -140,6 +140,9 @@ end
 function L.SetEntryTitle(activityID)
 	Call(activityID == 1002 and 'LFGListFrame.EntryCreation.Name:SetText("+13")' or 'LFGListFrame.EntryCreation.Name:SetText("")')
 end
+function L.ClearApplicationTextFields()
+	FLFG_SECURE('LFGListApplicationDialog.Description.EditBox:SetText("")')
+end
 function L.ClearCreationTextFields()
 	FLFG_SECURE('LFGListFrame.EntryCreation.Name:SetText("") LFGListFrame.EntryCreation.Description.EditBox:SetText("")')
 end

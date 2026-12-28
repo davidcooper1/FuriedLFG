@@ -209,12 +209,18 @@ export default async (S, run) => {
   step(`click ${roles}.TANK.Check`); step('wait 0.3');
   step(`click ${roles}.DAMAGER`); step('wait 0.3');
   step('expect FLFG_DEMO.roles[2] and FLFG_DEMO.roles[3] and FLFG_DEMO.roles[4]');
+  const clear = `${pane}.SignUp.ClearNote`;
+  step(`expect not ${clear}:IsShown()`);
   step(`click ${note}.EditBox`); step('type Kick and stops, on voice'); step('key ESCAPE'); step('wait 0.2');
   step('secure FLFG_DEMO.applications = { 6, 8, 9, 10 }');
   step(`click ${group(1)}.Details.SignUp`); step('wait 0.3');
   step('expect FLFG_DEMO.applied == "1 true false true Kick and stops, on voice"');
   step(`expect not ${dialog}:IsShown()`);
   shot('2l-signed-up.png');
+  // The x clears the note
+  step(`expect ${clear}:IsVisible()`);
+  step(`click ${clear}`); step('wait 0.2');
+  step(`expect ${note}.EditBox:GetText() == "" and not ${clear}:IsShown() and ${note}.EditBox.Instructions:IsVisible()`);
   // Quick Join opens Blizzard's dialog: it has its note back until it closes
   const isBack = `${note}:GetParent() == ${dialog} and ${note}.EditBox.Instructions:GetText() == LFG_LIST_NOTE_TO_LEADER and math.abs(${note}:GetWidth() - 210) < 1`;
   step(`secure LFGListApplicationDialog_Show(${dialog}, 2)`); step('wait 0.2');

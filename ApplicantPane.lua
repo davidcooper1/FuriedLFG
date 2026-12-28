@@ -488,6 +488,19 @@ function ApplicantPane.Create(parent)
 	signUp.NoteAnchor:SetPoint("BOTTOMLEFT", 13, 11)
 	signUp.NoteAnchor:SetPoint("BOTTOMRIGHT", -13, 11)
 	signUp.NoteAnchor:SetHeight(28)
+	-- In the margin that Blizzard leaves for a scroll bar. Addons cannot write in
+	-- the note, but they can have the game clear it.
+	signUp.ClearNote = UI.ClearButton(signUp, function()
+		C_LFGList.ClearApplicationTextFields()
+	end)
+	signUp.ClearNote:SetPoint("RIGHT", signUp.NoteAnchor, "RIGHT", 1, 0)
+	UI.Tooltip(signUp.ClearNote, "Clear the note")
+	local note = LFGListApplicationDialog.Description.EditBox
+	local function UpdateClearNote()
+		signUp.ClearNote:SetShown(note:GetText() ~= "")
+	end
+	note:HookScript("OnTextChanged", UpdateClearNote)
+	UpdateClearNote()
 
 	local row = CreateFrame("Button", nil, pane)
 	pane.ListKey = row

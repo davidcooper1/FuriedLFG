@@ -130,6 +130,24 @@ function UI.RefreshButton(parent, onClick)
 	return button
 end
 
+-- The x that Blizzard has in its search boxes, to clear the text.
+function UI.ClearButton(parent, onClick)
+	local button = CreateFrame("Button", nil, parent)
+	button:SetSize(17, 17)
+	button.Icon = button:CreateTexture(nil, "ARTWORK")
+	button.Icon:SetAtlas("common-search-clearbutton")
+	button.Icon:SetSize(10, 10)
+	button.Icon:SetPoint("CENTER")
+	button.Icon:SetAlpha(0.5)
+	button:SetScript("OnClick", function(self)
+		UI.PlayClick()
+		onClick(self)
+	end)
+	button:SetScript("OnEnter", function(self) self.Icon:SetAlpha(1) end)
+	button:SetScript("OnLeave", function(self) self.Icon:SetAlpha(0.5) end)
+	return button
+end
+
 -- Blizzard's grey button, for toggles and small actions.
 function UI.GreyButton(parent, width, height, onClick)
 	local button = CreateFrame("Button", nil, parent, "UIMenuButtonStretchTemplate")
