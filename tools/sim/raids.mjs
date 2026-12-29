@@ -154,9 +154,10 @@ export default async (S, run) => {
   shot('raid-6-applications.png');
   click(`${NS}.Applicants.ListKey`);
   step(`expect ${NS}.ApplicantTab:GetText() == "List a raid" and ${form}.selectedActivity == 3012 and ${form}.selectedCategory == 3 and ${name}:GetText() == ""`);
-  step(`expect ${form}.Dungeon.Text:GetText() == "Heroic Venomous Abyss" and not ${form}.NotKey:IsShown()`);
+  step(`expect ${form}.Dungeon.Text:GetText() == "The Venomous Abyss" and ${form}.Difficulty.Text:GetText() == PLAYER_DIFFICULTY2 and not ${form}.MoreOptions:IsShown()`);
   // The playstyle is between Back and List Group
   step(`expect ${form}.Style:GetLeft() >= ${form}.Back:GetRight() and ${form}.Style:GetRight() <= ${form}.List:GetLeft()`);
+  step(`expect ${form}.Dungeon:GetRight() <= ${form}.Difficulty:GetLeft() and math.abs(${form}.Dungeon:GetTop() - ${form}.Difficulty:GetTop()) < 1`);
   shot('raid-7-list.png');
   const row = activity => `FLFG_ROW(${NS}.Applicants, function(d) return d.key and d.key.activityID == ${activity} end)`;
   step(`expect ${row(3012)}.Selected:IsShown() and not ${row(3011)}.Selected:IsShown()`);
@@ -165,11 +166,14 @@ export default async (S, run) => {
   click(`${form}.List`); step('expect FLFG_ERROR == LFG_LIST_MUST_HAVE_NAME');
   click(name); step('type VA HC from boss 4'); step('wait 0.2');
   click(row(3011)); step(`expect ${form}.selectedActivity == 3011 and ${name}:GetText() == "VA HC from boss 4"`);
-  // Any raid from the menu; one difficulty has no submenu
+  // Any raid from the menu, at the same difficulty if it has that
+  const shows = (text, activity) => step(`expect ${form}.Difficulty.Text:GetText() == ${text} and ${form}.selectedActivity == ${activity}`);
+  click(`${form}.Difficulty`); click('FLFG_MENU(PLAYER_DIFFICULTY6)'); shows('PLAYER_DIFFICULTY6', 3013);
+  click(`${form}.Dungeon`); click('FLFG_MENU("The Voidspire")'); shows('PLAYER_DIFFICULTY6', 3023);
   click(`${form}.Dungeon`);
   step('expect FLFG_MENU("The Voidspire") and FLFG_MENU("World Bosses (Midnight)") and true');
   shot('raid-8-menu.png');
-  click('FLFG_MENU("World Bosses (Midnight)")'); step(`expect ${form}.selectedActivity == 3900`);
+  click('FLFG_MENU("World Bosses (Midnight)")'); step(`expect ${form}.selectedActivity == 3900 and not ${form}.Difficulty:IsEnabled()`);
   click(row(3012)); click(`${form}.List`);
   step('expect FLFG_DEMO.created.activityIDs[1] == 3012 and FLFG_DEMO.created.generalPlaystyle == 2 and FLFG_DEMO.created.isCrossFactionListing == true');
   click(`${form}.Back`); step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation`);
@@ -185,9 +189,9 @@ export default async (S, run) => {
   click('LFGListFrame.SearchPanel.BackButton');
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   click('LFGListFrame.CategorySelection.StartGroupButton'); step('wait 1');
-  step(`expect ${NS}:IsVisible() and ${form}.selectedActivity == LFGListFrame.EntryCreation.selectedActivity and ${form}.NotKey:GetText() == "More options" and FLFG_DEMO.searches == FLFG_BEFORE + 1`);
+  step(`expect ${NS}:IsVisible() and ${form}.selectedActivity == LFGListFrame.EntryCreation.selectedActivity and ${form}.MoreOptions:GetText() == "More options" and FLFG_DEMO.searches == FLFG_BEFORE + 1`);
   count('8 groups');
-  click(`${form}.NotKey`);
+  click(`${form}.MoreOptions`);
   step(`expect not ${NS}:IsVisible() and LFGListFrame.EntryCreation:IsVisible() and ${name}:GetParent() == LFGListFrame.EntryCreation`);
   click('LFGListFrame.EntryCreation.CancelButton');
   // Without an authenticator the game writes the title, and other raids get theirs

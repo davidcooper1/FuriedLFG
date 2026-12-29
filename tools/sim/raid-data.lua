@@ -43,7 +43,7 @@ Replace("GetActivityGroupInfo", function(old, groupID)
 	return old(groupID)
 end)
 Replace("GetAvailableActivities", function(old, category, groupID, filter)
-	if category ~= 3 then return old(category, groupID) end
+	if category ~= 3 then return old(category, groupID, filter) end
 	if bit.band(filter or 0, 2) ~= 0 then return { 3951 } end
 	if groupID == 0 then return { 3900 } end
 	if groupID then local first = 3000 + (groupID - 300) * 10 return { first + 1, first + 2, first + 3 } end

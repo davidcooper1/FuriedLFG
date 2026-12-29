@@ -312,6 +312,8 @@ export default async (S, run) => {
   step(`expect ${key(13)}.Selected:IsShown() and not ${key(14)}.Selected:IsShown()`);
   // The playstyle is between Back and List Group
   step(`expect ${form}.Style:GetLeft() >= ${form}.Back:GetRight() and ${form}.Style:GetRight() <= ${form}.List:GetLeft()`);
+  step(`expect ${form}.Dungeon:GetRight() <= ${form}.Difficulty:GetLeft() and math.abs(${form}.Dungeon:GetTop() - ${form}.Difficulty:GetTop()) < 1`);
+  step(`expect ${form}.Difficulty.Text:GetText() == PLAYER_DIFFICULTY_MYTHIC_PLUS`);
   shot('8-list-own-key.png');
   step(`click ${form}.List`);
   step(`expect FLFG_ERROR == GROUP_FINDER_PLAYSTYLE_REQUIRED`);
@@ -344,6 +346,23 @@ export default async (S, run) => {
   step(`click ${form}.List`); step('wait 0.2');
   step('expect FLFG_DEMO.created.activityIDs[1] == 1007 and FLFG_DEMO.created.generalPlaystyle == 2');
 
+  // Other difficulties: kept when the dungeon changes, if that one has it
+  const pick = (menu, text) => { step(`click ${form}.${menu}`); step('wait 0.2'); step(`click FLFG_MENU(${text})`); step('wait 0.3'); };
+  const shows = (text, activity) => step(`expect ${form}.Difficulty.Text:GetText() == ${text} and ${form}.selectedActivity == ${activity}`);
+  pick('Difficulty', 'PLAYER_DIFFICULTY2'); shows('PLAYER_DIFFICULTY2', 1207);
+  step(`expect not ${key(14)}.Selected:IsShown()`);
+  step(`click ${form}.List`); step('wait 0.2');
+  step('expect FLFG_DEMO.created.activityIDs[1] == 1207');
+  pick('Dungeon', '"Murder Row"'); shows('PLAYER_DIFFICULTY2', 1202);
+  step(`click ${form}.Difficulty`); step('wait 0.2'); shot('10b-difficulty.png');
+  step('click FLFG_MENU(PLAYER_DIFFICULTY_MYTHIC_PLUS)'); step('wait 0.3'); shows('PLAYER_DIFFICULTY_MYTHIC_PLUS', 1002);
+  step(`expect ${form}.key.isOwn and ${key(13)}.Selected:IsShown()`);
+  pick('Difficulty', 'PLAYER_DIFFICULTY1'); shows('PLAYER_DIFFICULTY1', 1102);
+  pick('Dungeon', '"King\'s Rest"'); shows('PLAYER_DIFFICULTY_MYTHIC_PLUS', 1006);
+  step(`click ${form}.Difficulty`); step('wait 0.2');
+  step('expect not FLFG_MENU(PLAYER_DIFFICULTY1) and FLFG_MENU(PLAYER_DIFFICULTY6) and true');
+  step(`click ${form}.Difficulty`); step('wait 0.2');
+
   // Back, and the fields are Blizzard's again
   step(`click ${form}.Back`); step('wait 0.3');
   step(`expect not ${form}:IsShown() and ${NS}.Applicants.ListKey:IsShown() and ${NS}.ApplicantTab:GetText() == "Applications"`);
@@ -354,7 +373,7 @@ export default async (S, run) => {
   // Without a key of my own, nothing is selected
   step('secure FLFG_OWNED = C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel C_LFGList.GetOwnedKeystoneActivityAndGroupAndLevel = function() end');
   step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
-  step(`expect ${form}.selectedActivity == nil and ${form}.Dungeon.Text:GetText() == "Select a dungeon..."`);
+  step(`expect ${form}.selectedActivity == nil and ${form}.Dungeon.Text:GetText() == "Select a dungeon..." and not ${form}.Difficulty:IsEnabled()`);
   step('move 1800 700'); step('wait 0.1');
   shot('11-no-key.png');
   step(`click ${form}.List`);
@@ -370,7 +389,7 @@ export default async (S, run) => {
   step(`expect not ${NS}:IsVisible() and ${isBack}`);
   step('secure FLFG_BEFORE = FLFG_DEMO.searches');
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
-  visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.NotKey`);
+  visible(NS); visible(`${form}.List`); visible(name); visible(description); visible(`${form}.MoreOptions`);
   step(`expect ${NS}.ApplicantTab:GetText() == "List a key" and ${form}.key.isOwn and ${name}:GetText() == "+13" and not ${name}:HasFocus()`);
   step('wait 1');
   step('expect FLFG_DEMO.searches == FLFG_BEFORE + 1 and not FLFG_DEMO.refused and not LFGListFrame.SearchPanel.searching');
@@ -383,14 +402,14 @@ export default async (S, run) => {
   step(`click ${form}.Back`); step('wait 0.3');
   step(`expect not ${form}:IsShown()`);
   step(`click ${NS}.Applicants.ListKey`); step('wait 0.3');
-  visible(`${form}.NotKey`);
+  visible(`${form}.MoreOptions`);
   // Without the lead, the page says so
   step('secure FLFG_IS_LEADER = UnitIsGroupLeader UnitIsGroupLeader = function() return false end');
   step(`click ${key(13)}`); step('wait 0.2');
   hint('LFG_LIST_NOT_LEADER');
   step('secure UnitIsGroupLeader = FLFG_IS_LEADER');
   // Blizzard's form is behind the page, with its own fields back
-  step(`click ${form}.NotKey`); step('wait 0.3');
+  step(`click ${form}.MoreOptions`); step('wait 0.3');
   step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation and not LFGListFrame.SearchPanel:IsShown()`);
   step(`expect ${name}:GetParent() == LFGListFrame.EntryCreation and ${name}:GetText() == ""`);
   step('expect math.abs(PVEFrame:GetWidth() - PVE_FRAME_BASE_WIDTH) < 1');

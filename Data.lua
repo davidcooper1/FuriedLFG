@@ -147,6 +147,43 @@ function Data.GetKeystoneActivity(dungeon)
 	return dungeon.keystoneActivity
 end
 
+Data.MYTHIC_PLUS = "mythicplus"
+local DUNGEON_DIFFICULTIES = {
+	{ key = "normal", label = PLAYER_DIFFICULTY1, field = "isNormalActivity" },
+	{ key = "heroic", label = PLAYER_DIFFICULTY2, field = "isHeroicActivity" },
+	{ key = "mythic", label = PLAYER_DIFFICULTY6, field = "isMythicActivity" },
+}
+
+-- The difficulties to list a season dungeon at, as { activityID, difficulty, label }.
+-- Dungeons from older expansions may not have all of them.
+function Data.GetDungeonChoices(dungeon)
+	if not dungeon.choices then
+		local byDifficulty, choices = {}, {}
+		for _, activityID in ipairs(C_LFGList.GetAvailableActivities(GetDungeonCategory(), dungeon.groupID, Enum.LFGListFilter.PvE) or {}) do
+			local activity = C_LFGList.GetActivityInfoTable(activityID)
+			for _, difficulty in ipairs(DUNGEON_DIFFICULTIES) do
+				if activity and not activity.isMythicPlusActivity and activity[difficulty.field] then
+					byDifficulty[difficulty.key] = byDifficulty[difficulty.key] or activityID
+				end
+			end
+		end
+		for _, difficulty in ipairs(DUNGEON_DIFFICULTIES) do
+			if byDifficulty[difficulty.key] then
+				tinsert(choices, { activityID = byDifficulty[difficulty.key], difficulty = difficulty.key, label = difficulty.label })
+			end
+		end
+		local keystone = Data.GetKeystoneActivity(dungeon)
+		if keystone then
+			tinsert(choices, { activityID = keystone, difficulty = Data.MYTHIC_PLUS, label = PLAYER_DIFFICULTY_MYTHIC_PLUS })
+		end
+		if #choices == 0 then
+			return choices -- the game may not have the list yet
+		end
+		dungeon.choices = choices
+	end
+	return dungeon.choices
+end
+
 -- Search results ------------------------------------------------------------
 
 local activities = {} -- by ID; these do not change

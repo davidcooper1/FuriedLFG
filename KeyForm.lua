@@ -15,8 +15,8 @@ local addonName, ns = ...
 -- The game can write one title itself: that of the player's own key. For other
 -- keys the player types it.
 --
--- While the split pane shows raids, the page lists a raid instead: a "key" is then
--- a raid at one difficulty (Keys.FromRaid).
+-- A "key" can also be a season dungeon at another difficulty (Keys.FromDungeon)
+-- and, while the split pane shows raids, a raid at one difficulty (Keys.FromRaid).
 
 local UI, Data, Keys, Raids = ns.UI, ns.Data, ns.Keys, ns.Raids
 local KeyForm = {}
@@ -79,10 +79,10 @@ local function CreateListing()
 	end
 end
 
--- Whether the game writes the title: for my own key, and for a raid when the text
--- fields are locked because the account has no authenticator.
+-- Whether the game writes the title: for my own key, and for anything but a key when
+-- the text fields are locked because the account has no authenticator.
 local function HasGameTitle(key)
-	return key.isOwn or key.isRaid and IsActivityLockedForCustomText(Data.GetCategory(), key.activityID)
+	return key.isOwn or (key.isRaid or key.notKey) and IsActivityLockedForCustomText(Data.GetCategory(), key.activityID)
 end
 
 -- Fills in the title of my own key. For another key, removes a title that was
@@ -97,6 +97,34 @@ local function UpdateTitle(key)
 		C_LFGList.SetEntryTitle(key.activityID, key.groupID, nil, Enum.LFGEntryGeneralPlaystyle.None)
 	elseif name:GetText() ~= "" and description.EditBox:GetText() == "" then
 		C_LFGList.ClearCreationTextFields() -- clears both fields
+	end
+end
+
+-- The difficulties of a dungeon or raid.
+local function GetChoices(dungeon)
+	return Data.IsRaid() and dungeon.choices or Data.GetDungeonChoices(dungeon)
+end
+
+local function GetDifficulty(key)
+	return key.difficulty or not key.isRaid and key.dungeon and Data.MYTHIC_PLUS or nil
+end
+
+local function SelectChoice(dungeon, choice)
+	KeyForm.Select(Data.IsRaid() and Keys.FromRaid(choice) or Keys.FromDungeon(dungeon, choice))
+end
+
+-- Keeps the difficulty if the dungeon or raid has it. Otherwise a dungeon is listed
+-- for Mythic+ and a raid at its first difficulty.
+local function SelectDungeon(dungeon)
+	local choices = GetChoices(dungeon)
+	local selected = choices[Data.IsRaid() and 1 or #choices]
+	for _, choice in ipairs(choices) do
+		if form.key and choice.difficulty and choice.difficulty == GetDifficulty(form.key) then
+			selected = choice
+		end
+	end
+	if selected then
+		SelectChoice(dungeon, selected)
 	end
 end
 
@@ -117,6 +145,8 @@ function KeyForm.Select(key, keepTitle)
 	form.selectedActivity = Keys.GetActivity(key)
 	form.selectedCategory = Data.GetCategory()
 	form.Dungeon:GenerateMenu()
+	form.Difficulty:GenerateMenu()
+	form.Difficulty:SetEnabled(key.dungeon ~= nil and #GetChoices(key.dungeon) > 1)
 	form.List:Enable()
 	if not keepTitle then
 		UpdateTitle(key)
@@ -154,9 +184,7 @@ function KeyForm.Open()
 		C_LFGList.ClearCreationTextFields()
 	end
 	titleEdited = false
-	form.NotKey:SetShown(ns.IsStartingGroup())
-	form.Dungeon:SetPoint("RIGHT", form, "TOPRIGHT", ns.IsStartingGroup() and -102 or -8, -46)
-	form.NotKey:SetText(isRaid and "More options" or "Not a key?")
+	form.MoreOptions:SetShown(ns.IsStartingGroup())
 	form.Dungeon:SetDefaultText(isRaid and "Select a raid..." or "Select a dungeon...")
 	form:Show()
 	KeyForm.Select(key, hasTitle)
@@ -193,25 +221,6 @@ local function CreateLabel(text, y)
 	label:SetText(text)
 end
 
-local function AddRaids(root)
-	local function IsSelected(choice)
-		return form.key ~= nil and form.key.activityID == choice.activityID
-	end
-	local function Select(choice)
-		KeyForm.Select(Keys.FromRaid(choice))
-	end
-	for _, raid in ipairs(Raids.GetAll()) do
-		if #raid.choices == 1 then
-			root:CreateRadio(raid.choices[1].fullName, IsSelected, Select, raid.choices[1])
-		else
-			local menu = root:CreateButton(raid.name)
-			for _, choice in ipairs(raid.choices) do
-				menu:CreateRadio(choice.label, IsSelected, Select, choice)
-			end
-		end
-	end
-end
-
 function KeyForm.Create(parent)
 	form = CreateFrame("Frame", nil, parent)
 	KeyForm.frame = form
@@ -242,32 +251,44 @@ function KeyForm.Create(parent)
 		end
 	end)
 
-	-- For normal, heroic and mythic dungeons, or a raid's item level. Only after Start a Group, because
-	-- Blizzard's form is then already open, behind the split pane.
-	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
-	form.NotKey:SetPoint("RIGHT", form, "TOPRIGHT", -6, -46)
+	form.Difficulty = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
+	form.Difficulty:SetPoint("RIGHT", form, "TOPRIGHT", -8, -46)
+	form.Difficulty:SetWidth(108)
+	form.Difficulty:SetDefaultText("Difficulty...")
+	form.Difficulty:SetupMenu(function(_, root)
+		local dungeon = form.key and form.key.dungeon
+		for _, choice in ipairs(dungeon and GetChoices(dungeon) or {}) do
+			-- World bosses have no difficulty
+			if choice.difficulty then
+				root:CreateRadio(choice.label,
+					function(value) return form.key ~= nil and GetDifficulty(form.key) == value.difficulty end,
+					function(value) SelectChoice(dungeon, value) end,
+					choice)
+			end
+		end
+	end)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
+	form.Dungeon:SetPoint("RIGHT", form.Difficulty, "LEFT", -6, 0)
 	form.Dungeon:SetDefaultText("Select a dungeon...")
 	form.Dungeon:SetSelectionText(function()
-		local key = form.key
-		return key and (key.isRaid and key.shortName or key.dungeon and key.dungeon.name) or nil
+		return form.key and form.key.dungeon and form.key.dungeon.name or nil
 	end)
 	form.Dungeon:SetupMenu(function(_, root)
-		if Data.IsRaid() then
-			AddRaids(root)
-			return
-		end
-		for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
+		for _, dungeon in ipairs(Data.IsRaid() and Raids.GetAll() or Data.GetSeasonDungeons()) do
 			root:CreateRadio(dungeon.name,
 				function(value) return form.key ~= nil and form.key.dungeon == value end,
-				function(value)
-					KeyForm.Select({ id = "dungeon", dungeon = value, dungeonName = value.name })
-				end,
+				SelectDungeon,
 				dungeon)
 		end
 	end)
+
+	-- For other dungeons, or an item level or rating. Only after Start a Group, because
+	-- Blizzard's form is then already open, behind the split pane.
+	form.MoreOptions = UI.ActionButton(form, "More options", 100, OpenBlizzardForm)
+	form.MoreOptions:SetPoint("TOPRIGHT", -6, -61)
+	form.MoreOptions:SetHeight(18)
 
 	CreateLabel(LFG_LIST_TITLE, -66)
 	form.NameAnchor = CreateFrame("Frame", nil, form)
