@@ -595,9 +595,10 @@ local function PickRole(member, applicantID, open)
 	return assigned or "DAMAGER"
 end
 
--- Returns the applicants, best fit first, and the open spots per role after
--- the current group and everyone already invited. In a raid any role is open as
--- long as there is room.
+-- Returns the applicants and the open spots per role after the current group and
+-- everyone already invited. Invited applicants come first, then those with a spot,
+-- those without one, and ended applications, each from oldest to newest. In a
+-- raid any role is open as long as there is room.
 function Data.GetApplicants(listing)
 	local isRaid = listing and listing.isRaid
 	local open, room = {}, math.huge
@@ -624,16 +625,12 @@ function Data.GetApplicants(listing)
 				comment = info.comment,
 				order = info.displayOrderID or applicantID,
 				members = {},
-				rating = 0,
-				itemLevel = 0,
 			}
 			for index = 1, info.numMembers do
 				local member = ReadApplicantMember(applicantID, index, not isRaid and listing and listing.activityID)
 				if not member then
 					return nil, open, "secret"
 				end
-				applicant.rating = math.max(applicant.rating, member.rating)
-				applicant.itemLevel = math.max(applicant.itemLevel, member.itemLevel)
 				tinsert(applicant.members, member)
 			end
 			if applicant.status == "invited" then
@@ -672,10 +669,10 @@ function Data.GetApplicants(listing)
 		local rankA, rankB = Rank(a), Rank(b)
 		if rankA ~= rankB then
 			return rankA < rankB
-		elseif isRaid and a.itemLevel ~= b.itemLevel then
-			return a.itemLevel > b.itemLevel
-		elseif not isRaid and a.rating ~= b.rating then
-			return a.rating > b.rating
+		elseif a.isNew ~= b.isNew then -- as Blizzard's list
+			return b.isNew
+		elseif a.order ~= b.order then
+			return a.order < b.order
 		end
 		return a.id < b.id
 	end)
