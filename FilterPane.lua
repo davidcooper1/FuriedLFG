@@ -315,7 +315,7 @@ local function CreateRaidPage()
 	raidPage.Tiles.Block = Block(Section("Raids"), TILE_HEIGHT)
 	local last = CreateSet("Difficulty", "difficulties", Raids.DIFFICULTIES, raidPage.Tiles.Block, 3)
 	last = CreateChecks("Bosses", RaidFilters.PROGRESS, last, 1,
-		function(key) return RaidFilters.GetProgress() == key end, RaidFilters.SetProgress)
+		function(key) return RaidFilters.GetProgress() == key end, RaidFilters.ToggleProgress)
 	last = CreateChecks("Group", RaidFilters.GROUP, last, 1, RaidFilters.GetOption, RaidFilters.ToggleOption)
 	last = CreateSet("Playstyle", "playstyles", RaidFilters.PLAYSTYLES, last, 2)
 	return CreateChecks("More", { { key = "friends", label = "Friends and guild first" } }, last, 1,

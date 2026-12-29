@@ -99,7 +99,9 @@ export default async (S, run) => {
   step(`expect ${group(201)} and ${group(202)} and not ${group(203)}`);
   click(`${F}.Checks.fresh`); count('1 of 8 groups');
   step(`expect not ${F}.Checks.needed:GetChecked() and ${F}.Checks.fresh:GetChecked()`);
-  click(`${F}.Checks.any`);
+  // A second click clears it
+  click(`${F}.Checks.fresh`); count('3 of 8 groups');
+  step(`expect not ${F}.Checks.needed:GetChecked() and not ${F}.Checks.fresh:GetChecked()`);
   click(`${F}.Checks.needsTank`); count('1 of 8 groups');
   shot('raid-4-filters.png');
   click(`${F}.Checks.needsTank`);

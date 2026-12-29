@@ -16,8 +16,8 @@ RaidFilters.SORTS = {
 	{ key = "bosses", label = "Least cleared" },
 }
 
+-- At most one of these; none means any progress
 RaidFilters.PROGRESS = {
-	{ key = "any", label = "Any progress" },
 	{ key = "fresh", label = "Fresh, no boss defeated" },
 	{ key = "needed", label = "Every boss I still need is alive" },
 }
@@ -77,8 +77,9 @@ function RaidFilters.GetProgress()
 	return Get().progress or "any"
 end
 
-function RaidFilters.SetProgress(key)
-	Get().progress = key ~= "any" and key or nil
+-- Selecting the selected one again clears it
+function RaidFilters.ToggleProgress(key)
+	Get().progress = Get().progress ~= key and key or nil
 	ns.Refresh()
 end
 
@@ -141,7 +142,7 @@ function RaidFilters.GetActive()
 	if progress ~= "any" then
 		tinsert(active, {
 			label = progress == "fresh" and "Fresh" or "Bosses I need",
-			clear = function() RaidFilters.SetProgress("any") end,
+			clear = function() RaidFilters.ToggleProgress(progress) end,
 		})
 	end
 	for _, option in ipairs(RaidFilters.GROUP) do
