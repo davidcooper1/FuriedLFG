@@ -7,15 +7,15 @@ local RAIDS = { -- name, bosses
 	{ "The Venomous Abyss", 8 }, { "The Voidspire", 6 }, { "March on Quel'Danas", 2 }, { "The Dreamrift", 1 }, { "Sporefall", 1 },
 }
 local DIFFICULTIES = { { "Normal", 14 }, { "Heroic", 15 }, { "Mythic", 16 } }
--- groupID 301.., activity 3011 (raid 1, normal).., map 3101.., journal 3201..; 3900 is a world boss, 3951 an old raid
+-- groupID 301.., activity 3011 (raid 1, normal).., map 3101.., journal 3201..; 3900 and 3901 (heroic) are world bosses, 3951 an old raid
 local function Activity(id)
 	local index, difficulty = math.floor(id / 10) - 300, DIFFICULTIES[id % 10]
 	local raid = RAIDS[index]
-	local isLegacy, isWorldBoss = id == 3951, id == 3900
+	local isLegacy, isWorldBoss = id == 3951, id == 3900 or id == 3901
 	if not (raid and difficulty or isLegacy or isWorldBoss) then return nil end
 	difficulty = difficulty or { "World Boss", 0 }
 	return {
-		fullName = isLegacy and "Old Raid (Heroic)" or isWorldBoss and "World Bosses (Midnight)" or raid[1] .. " (" .. difficulty[1] .. ")",
+		fullName = isLegacy and "Old Raid (Heroic)" or isWorldBoss and (id == 3901 and "World Bosses (Heroic)" or "World Bosses (Midnight)") or raid[1] .. " (" .. difficulty[1] .. ")",
 		shortName = difficulty[1], categoryID = 3,
 		groupFinderActivityGroupID = isLegacy and 395 or isWorldBoss and 0 or 300 + index, ilvlSuggestion = 250, filters = isLegacy and 6 or 5, minLevel = 90,
 		minLevelSuggestion = 90, maxLevelSuggestion = 90, maxNumPlayers = isWorldBoss and 40 or id % 10 == 3 and 20 or 30, displayType = 0, orderIndex = index,
@@ -45,9 +45,9 @@ end)
 Replace("GetAvailableActivities", function(old, category, groupID, filter)
 	if category ~= 3 then return old(category, groupID, filter) end
 	if bit.band(filter or 0, 2) ~= 0 then return { 3951 } end
-	if groupID == 0 then return { 3900 } end
+	if groupID == 0 then return { 3900, 3901 } end
 	if groupID then local first = 3000 + (groupID - 300) * 10 return { first + 1, first + 2, first + 3 } end
-	return { 3011, 3012, 3013, 3900 }
+	return { 3011, 3012, 3013, 3900, 3901 }
 end)
 Replace("GetActivityInfoTable", function(old, id) return id and Activity(id) or old(id) end)
 Replace("GetActivityFullName", function(old, id) return Activity(id) and Activity(id).fullName or old(id) end)

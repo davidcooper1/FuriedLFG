@@ -88,9 +88,12 @@ export default async (S, run) => {
 
   // Filters
   click(`${NS}.FilterTab`);
-  step(`expect ${F}:IsVisible() and not ${NS}.Filters.DungeonPage:IsShown() and #${F}.Tiles == 6`);
+  step(`expect ${F}:IsVisible() and not ${NS}.Filters.DungeonPage:IsShown() and #${F}.Tiles == 7`);
   step(`expect ${F}.Tiles[1].Short:GetText() == "VA" and ${F}.Tiles[1].Best:GetText() == "3/8" and ${F}.Tiles[3].Short:GetText() == "MoQ" and ${F}.Tiles[5].Short:GetText() == "Spore"`);
   step(`expect ${F}.Tiles[6].Short:GetText() == "WB"`);
+  const skull = (tile, name) => step(`expect ${F}.Tiles[${tile}].Icon.Symbol:IsShown() and ${F}.Tiles[${tile}].Icon.Symbol:GetAtlas():lower() == "ui-hud-minimap-guildbanner-${name}-large"`);
+  skull(6, 'normal'); skull(7, 'heroic');
+  step(`expect not ${F}.Tiles[1].Icon.Symbol:IsShown()`);
   step(`hover ${F}.Tiles[1]`); step('wait 0.2');
   step('expect GameTooltipTextLeft1:GetText():find("Normal: 8/8 defeated\\nHeroic: 3/8 defeated") and true');
   click(`${F}.Tiles[1]`); count('5 of 8 groups');

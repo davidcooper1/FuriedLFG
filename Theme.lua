@@ -328,11 +328,19 @@ function UI.DungeonIcon(parent, size)
 	icon.Frame = icon:CreateTexture(nil, "BORDER")
 	icon.Frame:SetAllPoints()
 	icon.Frame:SetAtlas("ChallengeMode-DungeonIconFrame")
+	icon.Symbol = icon:CreateTexture(nil, "ARTWORK") -- on black instead of a picture
+	icon.Symbol:SetPoint("CENTER")
+	icon.Symbol:SetSize(size * 0.65, size * 0.65)
 	icon.Short = icon:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	icon.Short:SetPoint("CENTER")
 	function icon:SetDungeon(dungeon)
-		local texture = dungeon and dungeon.texture
-		if texture and texture ~= 0 then
+		local texture, atlas = dungeon and dungeon.texture, dungeon and dungeon.atlas
+		self.Symbol:SetShown(atlas ~= nil)
+		if atlas then
+			self.Symbol:SetAtlas(atlas)
+			self.Texture:SetColorTexture(0, 0, 0, 0.6)
+			self.Short:SetText("")
+		elseif texture and texture ~= 0 then
 			self.Texture:SetTexture(texture)
 			self.Texture:SetTexCoord(unpack(dungeon.coords or FULL_TEXTURE))
 			self.Short:SetText("")

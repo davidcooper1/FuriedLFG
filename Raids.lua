@@ -76,6 +76,14 @@ local function ReadJournal(raid)
 	end
 end
 
+-- World bosses get the skull that the minimap shows in a normal or heroic raid.
+-- The game may only say in the name that one is heroic.
+local function GetWorldBossIcon(activity)
+	local isHeroic = Raids.GetDifficulty(activity) == "heroic"
+		or activity.fullName:lower():find(PLAYER_DIFFICULTY2:lower(), 1, true)
+	return isHeroic and "ui-hud-minimap-guildbanner-heroic-large" or "ui-hud-minimap-guildbanner-normal-large"
+end
+
 local function AddRaid(key, name, activityIDs)
 	local raid = { key = key, name = name, short = Abbreviate(name), choices = {} }
 	for _, activityID in ipairs(activityIDs) do
@@ -98,7 +106,12 @@ local function AddRaid(key, name, activityIDs)
 		choice.shortName = choice.difficulty and choice.label .. " " .. name:gsub("^The ", "") or choice.fullName
 	end
 	if #raid.choices > 0 then
-		ReadJournal(raid)
+		if key > 0 then
+			ReadJournal(raid)
+		end
+		if not raid.texture then
+			raid.atlas = GetWorldBossIcon(C_LFGList.GetActivityInfoTable(raid.choices[1].activityID))
+		end
 		tinsert(raids, raid)
 		byKey[key] = raid
 	end
