@@ -98,7 +98,14 @@ export default async (S, run) => {
   step(`hover ${F}.Tiles[1]`); step('wait 0.2');
   step('expect GameTooltipTextLeft1:GetText():find("Normal: 8/8 defeated\\nHeroic: 3/8 defeated") and true');
   click(`${F}.Tiles[1]`); count('5 of 8 groups');
-  click(`${F}.Checks.heroic`); count('3 of 8 groups');
+  const lit = (key, alpha, checked) => step(`expect math.abs(${F}.Difficulties.${key}.Icon:GetAlpha() - ${alpha}) < 0.01 and ${F}.Difficulties.${key}.Check:IsShown() == ${checked}`);
+  for (const [key, label] of [['normal', 'PLAYER_DIFFICULTY1'], ['heroic', 'PLAYER_DIFFICULTY2'], ['mythic', 'PLAYER_DIFFICULTY6']]) {
+    lit(key, 1, false);
+    step(`expect ${F}.Difficulties.${key}.Icon.Symbol:GetAtlas():lower() == "ui-hud-minimap-guildbanner-${key}-large"`);
+    step(`hover ${F}.Difficulties.${key}`); step('wait 0.2'); step(`expect GameTooltip:IsShown() and GameTooltipTextLeft1:GetText() == ${label}`);
+  }
+  click(`${F}.Difficulties.heroic`); count('3 of 8 groups');
+  lit('heroic', 1, true); lit('normal', 0.6, false);
   click(`${F}.Checks.needed`); count('2 of 8 groups'); // 5/8 has two that I need
   step(`expect ${group(201)} and ${group(202)} and not ${group(203)}`);
   click(`${F}.Checks.fresh`); count('1 of 8 groups');

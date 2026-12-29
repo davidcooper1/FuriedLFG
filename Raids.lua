@@ -14,10 +14,11 @@ ns.Raids = Raids
 Raids.CATEGORY = 3 -- Blizzard has no constant for it, see LFG_LIST_CATEGORY_TEXTURES
 local FILTER = bit.bor(Enum.LFGListFilter.Recommended, Enum.LFGListFilter.PvE)
 
+-- atlas: the skull that the minimap shows in such a raid
 Raids.DIFFICULTIES = {
-	{ key = "normal", label = PLAYER_DIFFICULTY1 },
-	{ key = "heroic", label = PLAYER_DIFFICULTY2 },
-	{ key = "mythic", label = PLAYER_DIFFICULTY6 },
+	{ key = "normal", label = PLAYER_DIFFICULTY1, atlas = "ui-hud-minimap-guildbanner-normal-large" },
+	{ key = "heroic", label = PLAYER_DIFFICULTY2, atlas = "ui-hud-minimap-guildbanner-heroic-large" },
+	{ key = "mythic", label = PLAYER_DIFFICULTY6, atlas = "ui-hud-minimap-guildbanner-mythic-large" },
 }
 
 local DIFFICULTY_KEYS = {
@@ -78,12 +79,12 @@ local function ReadJournal(raid)
 	end
 end
 
--- On their picture, world bosses get the skull that the minimap shows in a normal or heroic raid.
+-- On their picture, world bosses get the skull of a normal or heroic raid.
 -- The game may only say in the name that one is heroic.
 local function GetWorldBossIcon(activity)
 	local isHeroic = Raids.GetDifficulty(activity) == "heroic"
 		or activity.fullName:lower():find(PLAYER_DIFFICULTY2:lower(), 1, true)
-	return isHeroic and "ui-hud-minimap-guildbanner-heroic-large" or "ui-hud-minimap-guildbanner-normal-large"
+	return Raids.DIFFICULTIES[isHeroic and 2 or 1].atlas
 end
 
 -- The Adventure Guide lists an expansion's world bosses as one of its raids, the one

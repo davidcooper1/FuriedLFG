@@ -11,6 +11,7 @@ ns.FilterPane = FilterPane
 local CONTENT_WIDTH = 318
 local TILES_PER_ROW = 8
 local TILE_HEIGHT = 52
+local DIFFICULTY_SIZE = 32
 local MAX_RATING = 4000
 local RATING_STEP = 100
 local BUCKETS = 20
@@ -39,24 +40,38 @@ end
 
 -- Dungeons ------------------------------------------------------------------
 
+-- The icon of a button that selects something, with a check mark.
+local function AddIcon(button, size)
+	button.Icon = UI.DungeonIcon(button, size)
+	button.Icon:SetPoint("TOP")
+	button.Hover = button:CreateTexture(nil, "HIGHLIGHT")
+	button.Hover:SetAllPoints(button.Icon)
+	button.Hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+	button.Hover:SetBlendMode("ADD")
+	button.Check = button.Icon:CreateTexture(nil, "OVERLAY", nil, 1)
+	button.Check:SetAtlas("checkmark-minimal")
+	button.Check:SetSize(16, 16)
+	button.Check:SetPoint("BOTTOMRIGHT", 3, -3)
+end
+
+-- Lit when it is selected or when nothing is.
+local function UpdateIcon(button, selected, isAny)
+	local on = isAny or selected
+	button.Icon.Texture:SetDesaturated(not on)
+	button.Icon.Symbol:SetDesaturated(not on)
+	button.Icon:SetAlpha(on and 1 or 0.6)
+	button.Check:SetShown(selected or false)
+end
+
 local function CreateTile(parent, index, onClick, getTooltip)
 	local width = CONTENT_WIDTH / TILES_PER_ROW
 	local tile = CreateFrame("Button", nil, parent)
 	tile:SetSize(width, TILE_HEIGHT)
 	local column, row = (index - 1) % TILES_PER_ROW, math.floor((index - 1) / TILES_PER_ROW)
 	tile:SetPoint("TOPLEFT", column * width, -row * TILE_HEIGHT)
-	tile.Icon = UI.DungeonIcon(tile, 37)
-	tile.Icon:SetPoint("TOP")
+	AddIcon(tile, 37)
 	tile.Best = tile.Icon:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Large_Outline")
 	tile.Best:SetPoint("CENTER")
-	tile.Hover = tile:CreateTexture(nil, "HIGHLIGHT")
-	tile.Hover:SetAllPoints(tile.Icon)
-	tile.Hover:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
-	tile.Hover:SetBlendMode("ADD")
-	tile.Check = tile.Icon:CreateTexture(nil, "OVERLAY", nil, 1)
-	tile.Check:SetAtlas("checkmark-minimal")
-	tile.Check:SetSize(16, 16)
-	tile.Check:SetPoint("BOTTOMRIGHT", 3, -3)
 	tile.Short = UI.Text(tile, "GameFontHighlightSmall", nil, "CENTER")
 	tile.Short:SetPoint("TOP", tile.Icon, "BOTTOM", 0, -3)
 	tile:SetScript("OnClick", function(self)
@@ -67,16 +82,13 @@ local function CreateTile(parent, index, onClick, getTooltip)
 	return tile
 end
 
--- place: a dungeon or raid. Lit when it is selected or when nothing is.
+-- place: a dungeon or raid.
 local function UpdateTile(tile, place, selected, isAny, text)
 	local on = isAny or selected
 	tile.dungeon = place
 	tile.Icon:SetDungeon(place)
 	tile.Icon.Short:SetText("")
-	tile.Icon.Texture:SetDesaturated(not on)
-	tile.Icon.Symbol:SetDesaturated(not on)
-	tile.Icon:SetAlpha(on and 1 or 0.6)
-	tile.Check:SetShown(selected or false)
+	UpdateIcon(tile, selected, isAny)
 	tile.Best:SetText(text)
 	tile.Short:SetText(place.short)
 	tile.Short:SetTextColor(UI.Color(selected and "gold" or on and "white" or "muted"))
@@ -310,11 +322,31 @@ local function CreateSet(title, set, options, anchor, columns)
 		function(key) RaidFilters.Toggle(set, key) end)
 end
 
+-- A skull for each difficulty, in the columns of the raids above.
+local function CreateDifficulties(anchor)
+	local block = Block(Section("Difficulty", anchor), DIFFICULTY_SIZE)
+	raidPage.Difficulties = {}
+	for index, difficulty in ipairs(Raids.DIFFICULTIES) do
+		local button = CreateFrame("Button", nil, block)
+		button:SetSize(CONTENT_WIDTH / TILES_PER_ROW, DIFFICULTY_SIZE)
+		button:SetPoint("TOPLEFT", (index - 1) * CONTENT_WIDTH / TILES_PER_ROW, 0)
+		AddIcon(button, DIFFICULTY_SIZE)
+		button.Icon:SetDungeon(difficulty)
+		button:SetScript("OnClick", function()
+			UI.PlayClick()
+			RaidFilters.Toggle("difficulties", difficulty.key)
+		end)
+		UI.Tooltip(button, difficulty.label)
+		raidPage.Difficulties[difficulty.key] = button
+	end
+	return block
+end
+
 local function CreateRaidPage()
 	raidPage = content
 	raidPage.Checks, raidPage.Tiles = {}, {}
 	raidPage.Tiles.Block = Block(Section("Raids"), TILE_HEIGHT)
-	local last = CreateSet("Difficulty", "difficulties", Raids.DIFFICULTIES, raidPage.Tiles.Block, 3)
+	local last = CreateDifficulties(raidPage.Tiles.Block)
 	last = CreateChecks("Bosses", RaidFilters.PROGRESS, last, 1,
 		function(key) return RaidFilters.GetProgress() == key end, RaidFilters.ToggleProgress)
 	last = CreateChecks("Group", RaidFilters.GROUP, last, 1, RaidFilters.GetOption, RaidFilters.ToggleOption)
@@ -335,6 +367,9 @@ local function UpdateRaidPage()
 		UpdateTile(tile, raid, RaidFilters.IsSelected("raids", raid.key), RaidFilters.IsAny("raids"), GetLockoutText(raid))
 	end
 	raidPage.Tiles.Block:SetHeight(math.max(1, math.ceil(#raids / TILES_PER_ROW)) * TILE_HEIGHT)
+	for key, button in pairs(raidPage.Difficulties) do
+		UpdateIcon(button, RaidFilters.IsSelected("difficulties", key), RaidFilters.IsAny("difficulties"))
+	end
 	for _, button in pairs(raidPage.Checks) do
 		button:SetChecked(button.IsOn())
 	end
