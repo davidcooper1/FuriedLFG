@@ -319,6 +319,7 @@ local function Evaluate()
 	if not active then
 		active = true
 		Keys.Request()
+		Friends.Request()
 		-- The suggestion list starts out shown until the search text first changes.
 		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
 	end
