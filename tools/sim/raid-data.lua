@@ -64,7 +64,7 @@ function L.GetActivityInfoExpensive() return false end
 -- Adventure Guide
 function C_EncounterJournal.GetInstanceForGameMap(mapID) return RAIDS[mapID - 3100] and mapID + 100 or nil end
 function EJ_GetInstanceInfo(id)
-	return RAIDS[id - 3200][1], "", 0, 0, 0, "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-Midnight" .. id
+	return RAIDS[id - 3200][1], "", 0, "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-Midnight" .. id, 0, 1234567
 end
 -- Midnight is tier 12 there; its world bosses are the raid without difficulties
 local tier = 13

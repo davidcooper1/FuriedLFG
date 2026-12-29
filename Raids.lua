@@ -65,13 +65,15 @@ local function Abbreviate(name)
 	return short
 end
 
--- The picture of the raid's button in the Adventure Guide, cut to a square.
-local BUTTON_COORDS = { 0.153, 0.53, 0, 0.742 }
+-- The picture of the raid's button in the Adventure Guide, cut to a square of its full
+-- height. In the file of 256 x 128, the picture is at 4 to 170 and 4 to 92; around it,
+-- the file is transparent.
+local BUTTON_COORDS = { 43 / 256, 131 / 256, 4 / 128, 92 / 128 }
 
 local function ReadJournal(raid)
 	raid.journalID = raid.mapID and C_EncounterJournal.GetInstanceForGameMap(raid.mapID) or nil
 	if raid.journalID then
-		raid.texture = select(6, EJ_GetInstanceInfo(raid.journalID))
+		raid.texture = select(4, EJ_GetInstanceInfo(raid.journalID))
 		raid.coords = BUTTON_COORDS
 	end
 end
