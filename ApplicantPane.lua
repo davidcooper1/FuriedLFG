@@ -9,7 +9,7 @@ local addonName, ns = ...
 -- Edit, Delist, Auto Accept and the note are Blizzard's own, moved here by
 -- SplitPane.lua. The game takes the note from Blizzard's field only.
 
-local UI, Data, Keys, KeyForm, Friends = ns.UI, ns.Data, ns.Keys, ns.KeyForm, ns.Friends
+local UI, Data, Keys, KeyForm, Friends, Raids = ns.UI, ns.Data, ns.Keys, ns.KeyForm, ns.Friends, ns.Raids
 local ApplicantPane = {}
 ns.ApplicantPane = ApplicantPane
 
@@ -148,7 +148,8 @@ local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	line.Name:SetText(member.name and Ambiguate(member.name, "short") or member.className)
 	local color = RAID_CLASS_COLORS[member.class] or NORMAL_FONT_COLOR
 	line.Name:SetTextColor(color.r, color.g, color.b)
-	local sub = member.spec .. ", " .. member.itemLevel
+	local isRaid = Data.IsRaid()
+	local sub = isRaid and member.spec or member.spec .. ", " .. member.itemLevel
 	if member.isLeaver then
 		sub = "|A:groupfinder-icon-leaver:12:12|a " .. sub
 	end
@@ -157,7 +158,7 @@ local function UpdateMember(line, member, buttonsWidth, canSwitch)
 	line.Friend:SetFriend(friend)
 	line.Name:SetPoint("TOPLEFT", friend and 56 or 38, -5)
 
-	line.Rating:SetText(Data.ColorRating(member.rating))
+	line.Rating:SetText(isRaid and member.itemLevel or Data.ColorRating(member.rating))
 	line.Best:SetText(member.bestRun > 0 and ("+%d here"):format(member.bestRun) or "")
 
 	local shown = 0
@@ -178,10 +179,12 @@ local function UpdateMember(line, member, buttonsWidth, canSwitch)
 end
 
 local function GetInviteProblem(applicant)
+	local listing = Data.GetListing()
+	local limit = listing and listing.isRaid and listing.maxMembers or MAX_PARTY_MEMBERS + 1
 	local count = #applicant.members + GetNumGroupMembers(LE_PARTY_CATEGORY_HOME)
-	if count > MAX_PARTY_MEMBERS + 1 then
+	if count > limit then
 		return LFG_LIST_GROUP_TOO_FULL
-	elseif count + C_LFGList.GetNumInvitedApplicantMembers() > MAX_PARTY_MEMBERS + 1 then
+	elseif count + C_LFGList.GetNumInvitedApplicantMembers() > limit then
 		return LFG_LIST_INVITED_APP_FILLS_GROUP
 	end
 end
@@ -222,7 +225,7 @@ local function UpdateApplicant(row, applicant)
 end
 
 local function UpdateApplication(row, application)
-	row.Art:SetDungeon(Data.GetDungeon(application.groupID))
+	row.Art:SetDungeon(Data.GetPlace(application))
 	row.Title:SetText(application.title)
 	row.Sub:SetText(ns.SearchPane.GetSubtitle(application))
 	row.Invite:Hide()
@@ -242,8 +245,13 @@ end
 
 local function UpdateKey(row, key)
 	row.Art:SetDungeon(key.dungeon)
-	row.Title:SetText(("+%d %s"):format(key.level, key.dungeonName))
-	row.Sub:SetText(key.owner .. (key.rating > 0 and "  " .. Data.ColorRating(key.rating) or ""))
+	if key.isRaid then
+		row.Title:SetText(key.dungeonName)
+		row.Sub:SetText(key.progress)
+	else
+		row.Title:SetText(("+%d %s"):format(key.level, key.dungeonName))
+		row.Sub:SetText(key.owner .. (key.rating > 0 and "  " .. Data.ColorRating(key.rating) or ""))
+	end
 	row.Dismiss:Hide()
 	row:SetAlpha(1)
 end
@@ -300,14 +308,33 @@ local function GetNeedText(open)
 	return "Still need " .. table.concat(parts, ", ")
 end
 
+local DUNGEON_BANNER = "groupfinder-background-dungeons"
+
+-- The one that Blizzard has for raids of this expansion.
+local function GetRaidBanner()
+	local banner = "groupfinder-background-raids-" .. (LFG_LIST_PER_EXPANSION_TEXTURES[LFGListUtil_GetCurrentExpansion()] or "classic")
+	return C_Texture.GetAtlasInfo(banner) and banner or DUNGEON_BANNER
+end
+
 local function UpdateListed(listing)
 	local applicants, open, problem = Data.GetApplicants(listing)
 	local card = pane.Card
-	card.Art:SetDungeon(Data.GetDungeon(listing.groupID))
+	card.Art:SetDungeon(Data.GetPlace(listing))
 	card.Title:SetText(listing.title)
 	card.Sub:SetText(listing.activityName)
-	ns.SearchPane.SetSlots(card.Slots, Data.GetOwnMembers())
-	card.Need:SetText(GetNeedText(open))
+	local members = Data.GetOwnMembers()
+	card.Counts:SetShown(listing.isRaid)
+	for _, slot in ipairs(card.Slots) do
+		slot:SetShown(not listing.isRaid)
+	end
+	if listing.isRaid then
+		card.Counts:SetCounts(Data.CountRoles(members))
+		card.Need:SetText(("%d of %d players"):format(#members, listing.maxMembers))
+	else
+		ns.SearchPane.SetSlots(card.Slots, members)
+		card.Need:SetText(GetNeedText(open))
+	end
+	card.Banner.Texture:SetAtlas(listing.isRaid and GetRaidBanner() or DUNGEON_BANNER)
 	if problem then
 		return {}, "Applicants are hidden during an active key, a PvP match or a boss fight."
 	end
@@ -318,7 +345,7 @@ local function UpdateListed(listing)
 			count = count + 1
 			if not applicant.fits and not headerShown then
 				headerShown = true
-				tinsert(rows, { kind = "header", text = "No open spot for this role" })
+				tinsert(rows, { kind = "header", text = listing.isRaid and "No room in the raid" or "No open spot for this role" })
 			end
 		end
 		tinsert(rows, { kind = "applicant", applicant = applicant })
@@ -326,8 +353,26 @@ local function UpdateListed(listing)
 	return rows, #rows == 0 and "No applicants yet." or nil, count
 end
 
+local function GetProgressText(lockout)
+	return ("Your lockout: %d/%d defeated"):format(lockout.numDefeated, lockout.numBosses)
+end
+
+-- The page to list a raid: my lockouts, to go on with one.
+local function UpdateRaidPage()
+	local rows = {}
+	for _, mine in ipairs(Raids.GetMyLockouts()) do
+		local key = Keys.FromRaid(mine.choice)
+		key.progress = GetProgressText(mine.lockout)
+		tinsert(rows, { kind = "key", key = key })
+	end
+	return rows, #rows == 0 and "You have no raid lockout this week. Choose any raid above." or nil
+end
+
 -- The page to list a key: the keys of the group, to choose from.
 local function UpdateKeyPage()
+	if Data.IsRaid() then
+		return UpdateRaidPage()
+	end
 	local rows = {}
 	local keys, without = Keys.GetGroupKeys()
 	for _, key in ipairs(keys) do
@@ -371,11 +416,23 @@ local function SaveRoles()
 	ns.Refresh()
 end
 
+local function UpdateListRaid(row)
+	local mine = Raids.GetMyLockouts()[1]
+	local raid = mine and mine.choice.raid or Raids.GetAll()[1]
+	row.Art:SetDungeon(raid)
+	row.Sub:SetText(mine and ("%s: %d/%d defeated"):format(mine.choice.fullName, mine.lockout.numDefeated, mine.lockout.numBosses)
+		or "You have no raid lockout this week.")
+end
+
 local function UpdateUnlisted()
 	UpdateRoles()
-	local key = Keys.GetOwnKey()
+	local isRaid = Data.IsRaid()
+	local key = not isRaid and Keys.GetOwnKey()
 	local row = pane.ListKey
-	if key then
+	row.Title:SetText(isRaid and "List a raid?" or "List a key?")
+	if isRaid then
+		UpdateListRaid(row)
+	elseif key then
 		row.Art:SetDungeon(key.dungeon)
 		row.Sub:SetText(("Your key: +%d %s"):format(key.level, key.dungeonName))
 	else
@@ -428,7 +485,7 @@ function ApplicantPane.Update()
 	pane.List:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -6)
 	pane.List:SetPoint("BOTTOMRIGHT", -4, top == pane.SignUp and LIST_KEY_HEIGHT + 14 or showFooter and 28 or 8)
 
-	pane.tabLabel = isListed and "Applicants" or KeyForm.IsOpen() and "List a key" or "Applications"
+	pane.tabLabel = isListed and "Applicants" or KeyForm.IsOpen() and (Data.IsRaid() and "List a raid" or "List a key") or "Applications"
 	pane.tabCount = count or 0
 end
 
@@ -452,7 +509,7 @@ function ApplicantPane.Create(parent)
 	card.Banner:SetAllPoints()
 	card.Banner:SetFrameLevel(card:GetFrameLevel())
 	card.Banner.Texture = card.Banner:CreateTexture(nil, "BACKGROUND")
-	card.Banner.Texture:SetAtlas("groupfinder-background-dungeons")
+	card.Banner.Texture:SetAtlas(DUNGEON_BANNER)
 	card.Banner.Texture:SetPoint("LEFT")
 	card.Banner.Texture:SetPoint("RIGHT")
 	card.Banner.Texture:SetHeight(98)
@@ -464,6 +521,8 @@ function ApplicantPane.Create(parent)
 		slot:SetPoint("TOPRIGHT", -8 - (5 - index) * 20, -12)
 		card.Slots[index] = slot
 	end
+	card.Counts = UI.RoleCounts(card, 16)
+	card.Counts:SetPoint("TOPRIGHT", -8, -13)
 	card.Title = UI.Text(card, "GameFontNormal", "gold")
 	card.Title:SetPoint("TOPLEFT", 46, -7)
 	card.Title:SetPoint("RIGHT", card.Slots[1], "LEFT", -8, 0)
@@ -516,7 +575,6 @@ function ApplicantPane.Create(parent)
 	row.Art:SetPoint("LEFT", 6, 0)
 	row.Title = UI.Text(row, "GameFontNormal", "gold")
 	row.Title:SetPoint("TOPLEFT", 50, -9)
-	row.Title:SetText("List a key?")
 	row.Sub = UI.Text(row, "GameFontHighlightSmall", "muted")
 	row.Sub:SetPoint("TOPLEFT", 50, -27)
 	row.Sub:SetPoint("RIGHT", -24, 0)

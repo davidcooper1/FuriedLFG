@@ -290,7 +290,34 @@ function UI.FriendIcon(parent)
 	return icon
 end
 
--- A dungeon's icon in the frame of the Mythic+ window. Shows initials when the
+-- How many players of each role a raid group has: icon and number, three times.
+function UI.RoleCounts(parent, size)
+	local counts = CreateFrame("Frame", nil, parent)
+	local width = size + 18
+	counts:SetSize(3 * width, size)
+	counts.Numbers = {}
+	for index, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
+		local icon = counts:CreateTexture(nil, "ARTWORK")
+		icon:SetAtlas(GetMicroIconForRole(role))
+		icon:SetSize(size, size)
+		icon:SetPoint("LEFT", index * width - size, 0)
+		local number = UI.Text(counts, "GameFontHighlightSmall", nil, "RIGHT")
+		number:SetPoint("RIGHT", icon, "LEFT", -2, 0)
+		counts.Numbers[role] = number
+	end
+	function counts:SetCounts(numbers)
+		for role, text in pairs(self.Numbers) do
+			local number = numbers[role] or 0
+			text:SetText(number)
+			text:SetTextColor(UI.Color(number > 0 and "white" or "muted"))
+		end
+	end
+	return counts
+end
+
+local FULL_TEXTURE = { 0, 1, 0, 1 }
+
+-- A dungeon's or raid's icon in the frame of the Mythic+ window. Shows initials when the
 -- game has no icon for it.
 function UI.DungeonIcon(parent, size)
 	local icon = CreateFrame("Frame", nil, parent)
@@ -307,6 +334,7 @@ function UI.DungeonIcon(parent, size)
 		local texture = dungeon and dungeon.texture
 		if texture and texture ~= 0 then
 			self.Texture:SetTexture(texture)
+			self.Texture:SetTexCoord(unpack(dungeon.coords or FULL_TEXTURE))
 			self.Short:SetText("")
 		else
 			self.Texture:SetColorTexture(0, 0, 0, 0.6)

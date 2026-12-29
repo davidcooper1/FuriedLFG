@@ -414,8 +414,8 @@ export default async (S, run) => {
   step('click LFGListFrame.ApplicationViewer.RemoveEntryButton'); step('wait 0.5');
   step(`expect not ${NS}:IsVisible() and LFGListFrame.CategorySelection:IsVisible()`);
   // Other categories keep Blizzard's form
-  step('secure FLFG_CATEGORIES = C_LFGList.GetAvailableCategories C_LFGList.GetAvailableCategories = function() return { 2, 3 } end');
-  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 3, C_LFGList.GetLfgCategoryInfo(3).separateRecommended and 1 or 0)');
+  step('secure FLFG_CATEGORIES = C_LFGList.GetAvailableCategories C_LFGList.GetAvailableCategories = function() return { 1, 2 } end');
+  step('secure LFGListCategorySelection_SelectCategory(LFGListFrame.CategorySelection, 1, 0)');
   step('click LFGListFrame.CategorySelection.StartGroupButton'); step('wait 0.3');
   step(`expect not ${NS}:IsVisible() and LFGListFrame.activePanel == LFGListFrame.EntryCreation`);
   step('click LFGListFrame.EntryCreation.CancelButton');

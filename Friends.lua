@@ -154,11 +154,11 @@ end
 -- number of friends. The game does not flag friends in the own listing.
 function Friends.GetOwnGroup()
 	local people, numFriends = {}, 0
-	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
-		local guid = UnitGUID(index == 0 and "player" or "party" .. index)
+	for _, unit in ipairs(Data.GetOwnUnits()) do
+		local guid = UnitGUID(unit)
 		if guid and not Data.IsSecret(guid) then
 			local person = ReadPerson(guid)
-			if index == 0 then
+			if guid == UnitGUID("player") then
 				person.kind = "self"
 			elseif person.kind then
 				numFriends = numFriends + 1
@@ -171,8 +171,7 @@ end
 
 -- "Name-Realm" of the leader of the player's group, or nil.
 function Friends.GetOwnLeader()
-	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
-		local unit = index == 0 and "player" or "party" .. index
+	for _, unit in ipairs(Data.GetOwnUnits()) do
 		if not IsInGroup(LE_PARTY_CATEGORY_HOME) or UnitIsGroupLeader(unit, LE_PARTY_CATEGORY_HOME) then
 			local guid = UnitGUID(unit)
 			return guid and not Data.IsSecret(guid) and ReadPerson(guid).full or nil
@@ -377,6 +376,7 @@ end
 -- The first match counts: Battle.net, character friend, guild, community. Only
 -- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
+	Data.LoadMembers(result)
 	-- Only groups that the game says have friends are searched for them. The own
 	-- group is read from the party, and the game's list of guild members in it has
 	-- the player too.
@@ -480,6 +480,23 @@ function Friends.Read(result)
 		person.isMatched = nil
 	end
 	result.otherFriends = #others > 0 and table.concat(others, ", ") or nil
+end
+
+-- The names of all friends in a group that was read, for raids, where the players
+-- have no line of their own. Community members are not among them. Nil if none.
+function Friends.GetNames(result)
+	local names = {}
+	for _, member in ipairs(result.members) do
+		local friend = member.friend
+		if friend and COLORS[friend.kind] and friend.kind ~= "community" then
+			local name = Friends.GetName(result, member)
+			tinsert(names, COLORS[friend.kind]:WrapTextInColorCode(friend.tag and name .. " (" .. friend.tag .. ")" or name))
+		end
+	end
+	if result.otherFriends then
+		tinsert(names, result.otherFriends)
+	end
+	return #names > 0 and table.concat(names, ", ") or nil
 end
 
 -- The same for an applicant. Here the game does say who is a friend or a guild

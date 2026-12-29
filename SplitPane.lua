@@ -2,14 +2,14 @@ local addonName, ns = ...
 
 -- The split pane: search results on the left, applicants and filters on the
 -- right, in the place where the Group Finder shows either its search panel or
--- its applicant list. Only for Dungeons; other categories keep Blizzard's
--- panels.
+-- its applicant list. Only for Dungeons and the raids of the current expansion;
+-- other categories keep Blizzard's panels.
 --
 -- Blizzard shows one panel at a time, so this is a frame of our own on top of
 -- both. The two Blizzard panels stay shown underneath, because their search
 -- box and their Back, Edit, Delist and Auto Accept buttons are moved into the split pane and keep working as Blizzard wrote them.
 
-local UI, Data, Filters, Keys, Friends = ns.UI, ns.Data, ns.Filters, ns.Keys, ns.Friends
+local UI, Data, Filters, Keys, Friends, Raids = ns.UI, ns.Data, ns.Filters, ns.Keys, ns.Friends, ns.Raids
 local SearchPane, ApplicantPane, FilterPane, KeyForm = ns.SearchPane, ns.ApplicantPane, ns.FilterPane, ns.KeyForm
 
 local LEFT_WIDTH, RIGHT_WIDTH, GAP = 420, 354, 6
@@ -22,10 +22,11 @@ local REFRESH_DELAY = 0.1
 
 local split
 local active = false
--- Start a Group was clicked for Dungeons. Blizzard's listing form is the active
+-- The category that Start a Group was clicked for, if it has a split pane, else
+-- nil. Blizzard's listing form is the active
 -- panel then, and the split pane covers it. Changing the active panel from here
 -- instead would taint it, and with it Blizzard's form the next time.
-local startingGroup = false
+local startingGroup
 
 -- Blizzard widgets on the split pane ----------------------------------------
 
@@ -191,35 +192,59 @@ end
 
 -- Showing and hiding --------------------------------------------------------
 
+-- The category if it has a split pane, else nil.
+local function GetSplitCategory(categoryID, filters)
+	if categoryID == GROUP_FINDER_CATEGORY_ID_DUNGEONS or Raids.IsCurrent(categoryID, filters) then
+		return categoryID
+	end
+end
+
+local function GetSelectedCategory()
+	local selection = LFGListFrame.CategorySelection
+	return GetSplitCategory(selection.selectedCategory, selection.selectedFilters)
+end
+
 -- The category the split pane should show now, or nil for Blizzard's panels.
 local function GetWantedCategory()
 	local lfg = LFGListFrame
 	if lfg.activePanel == lfg.SearchPanel then
-		return lfg.SearchPanel.categoryID
+		return GetSplitCategory(lfg.SearchPanel.categoryID, lfg.SearchPanel.filters)
 	elseif lfg.activePanel == lfg.EntryCreation then
-		return startingGroup and GROUP_FINDER_CATEGORY_ID_DUNGEONS or nil
+		return startingGroup
 	elseif lfg.activePanel == lfg.ApplicationViewer then
 		local listing, problem = Data.GetListing()
 		if listing then
-			return listing.activity and listing.activity.categoryID
+			return listing.activity and GetSplitCategory(listing.activity.categoryID, listing.activity.filters)
 		elseif problem and active then
-			return GROUP_FINDER_CATEGORY_ID_DUNGEONS
+			return Data.GetCategory()
 		end
+	end
+end
+
+-- Switches everything between dungeons and raids.
+local function SetCategory(category)
+	if Data.GetCategory() ~= category then
+		Data.SetCategory(category)
+		KeyForm.Close()
+		SearchPane.OnCategoryChanged()
 	end
 end
 
 local function PrepareSearchPanel()
 	local lfg = LFGListFrame
-	local panel = lfg.SearchPanel
-	if panel.categoryID ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+	local panel, selection = lfg.SearchPanel, lfg.CategorySelection
+	local category, isRaid = Data.GetCategory(), Data.IsRaid()
+	if GetSplitCategory(panel.categoryID, panel.filters) ~= category then
 		local listing = Data.GetListing()
-		local filters = listing and listing.activity and listing.activity.filters or 0
-		LFGListSearchPanel_SetCategory(panel, GROUP_FINDER_CATEGORY_ID_DUNGEONS, filters, lfg.baseFilters)
+		local filters = isRaid and Enum.LFGListFilter.Recommended
+			or listing and listing.activity and listing.activity.filters or 0
+		LFGListSearchPanel_SetCategory(panel, category, filters, lfg.baseFilters)
 	end
 	-- Blizzard only sends the advanced filter while this is Dungeons. It is
 	-- empty after a reload with a listed group.
-	if lfg.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
-		lfg.CategorySelection.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
+	if GetSelectedCategory() ~= category then
+		selection.selectedCategory = category
+		selection.selectedFilters = isRaid and Enum.LFGListFilter.Recommended or 0
 	end
 end
 
@@ -274,10 +299,13 @@ local function Evaluate()
 	if not split then
 		return
 	end
-	if not LFGListFrame:IsVisible() or GetWantedCategory() ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+	local category = LFGListFrame:IsVisible() and GetWantedCategory()
+	if not category then
 		Deactivate()
 		return
 	end
+	local isChanged = Data.GetCategory() ~= category
+	SetCategory(category)
 	local isHidden = Data.IsHidden()
 	wasActive = true
 	SetPaused(isHidden)
@@ -285,6 +313,9 @@ local function Evaluate()
 		PrepareSearchPanel()
 	end
 	Friends.Prepare()
+	if Data.IsRaid() and (isChanged or not active) then
+		RequestRaidInfo() -- answered with UPDATE_INSTANCE_INFO
+	end
 	if not active then
 		active = true
 		Keys.Request()
@@ -341,7 +372,7 @@ end
 -- Start a Group -------------------------------------------------------------
 
 function ns.IsStartingGroup()
-	return startingGroup
+	return startingGroup ~= nil
 end
 
 -- The game appears to allow an addon one restricted call per press or release
@@ -359,9 +390,10 @@ local function StartSearch()
 end
 
 local function OnStartGroupPress(button, mouseButton)
-	if mouseButton == "LeftButton" and button:IsEnabled()
-		and LFGListFrame.CategorySelection.selectedCategory == GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+	local category = GetSelectedCategory()
+	if mouseButton == "LeftButton" and button:IsEnabled() and category then
 		searchedOnPress = true
+		SetCategory(category)
 		StartSearch()
 	end
 end
@@ -371,27 +403,28 @@ local function OnStartGroupClick()
 	local searched = searchedOnPress
 	searchedOnPress = false
 	local lfg = LFGListFrame
-	if lfg.activePanel ~= lfg.EntryCreation
-		or lfg.CategorySelection.selectedCategory ~= GROUP_FINDER_CATEGORY_ID_DUNGEONS then
+	local category = GetSelectedCategory()
+	if lfg.activePanel ~= lfg.EntryCreation or not category then
 		return
 	end
+	SetCategory(category)
 	if not searched then -- clicked without the mouse
 		StartSearch()
 	end
-	startingGroup = true
+	startingGroup = category
 	lfg.EntryCreation.Name:ClearFocus()
 	ShowTab(false)
 	KeyForm.Open()
 end
 
 local function OnSetActivePanel()
-	startingGroup = false
+	startingGroup = nil
 	Evaluate()
 end
 
 -- Uncovers Blizzard's listing form, for groups that are not for a key.
 function ns.ShowBlizzardForm()
-	startingGroup = false
+	startingGroup = nil
 	Evaluate()
 	LFGListEntryCreation_UpdateValidState(LFGListFrame.EntryCreation)
 end
@@ -462,6 +495,7 @@ local EVENTS = {
 	"PLAYER_ROLES_ASSIGNED",
 	"PLAYER_SPECIALIZATION_CHANGED",
 	"PLAYER_REGEN_ENABLED",
+	"UPDATE_INSTANCE_INFO",
 	"ADDON_RESTRICTION_STATE_CHANGED",
 }
 
@@ -519,6 +553,14 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if event == "ADDON_RESTRICTION_STATE_CHANGED" then
 		OnRestrictionChanged(...)
 		return
+	end
+	if event == "UPDATE_INSTANCE_INFO" then
+		Raids.ForgetLockouts()
+		if not Data.IsRaid() then
+			return
+		end
+	elseif event == "LFG_LIST_SEARCH_FAILED" then
+		SearchPane.OnSearchFailed()
 	end
 	if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" and not C_LFGList.HasActiveEntryInfo() then
 		Data.ClearChosenRoles()

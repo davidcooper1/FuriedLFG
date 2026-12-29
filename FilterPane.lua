@@ -1,9 +1,10 @@
 local addonName, ns = ...
 
 -- Right half of the split pane, second tab: the filters. State and rules are
--- in Filters.lua; this file only draws them.
+-- in Filters.lua and RaidFilters.lua; this file only draws them, on a page for
+-- dungeons and one for raids.
 
-local UI, Data, Filters = ns.UI, ns.Data, ns.Filters
+local UI, Data, Filters, Raids, RaidFilters = ns.UI, ns.Data, ns.Filters, ns.Raids, ns.RaidFilters
 local FilterPane = {}
 ns.FilterPane = FilterPane
 
@@ -14,7 +15,8 @@ local MAX_RATING = 4000
 local RATING_STEP = 100
 local BUCKETS = 20
 
-local pane, content
+local pane
+local content -- the page that is being built or shown
 
 local function Section(text, anchor, gap)
 	local label = UI.Text(content, "GameFontNormalSmall", "gold")
@@ -37,7 +39,7 @@ end
 
 -- Dungeons ------------------------------------------------------------------
 
-local function CreateTile(parent, index)
+local function CreateTile(parent, index, onClick, getTooltip)
 	local width = CONTENT_WIDTH / TILES_PER_ROW
 	local tile = CreateFrame("Button", nil, parent)
 	tile:SetSize(width, TILE_HEIGHT)
@@ -59,13 +61,32 @@ local function CreateTile(parent, index)
 	tile.Short:SetPoint("TOP", tile.Icon, "BOTTOM", 0, -3)
 	tile:SetScript("OnClick", function(self)
 		UI.PlayClick()
-		Filters.ToggleDungeon(self.dungeon.groupID)
+		onClick(self.dungeon)
 	end)
-	UI.Tooltip(tile, function(self)
-		local best = self.dungeon.best
-		return self.dungeon.name .. "\n" .. (best > 0 and "Your best: +" .. best or "Not completed this season")
-	end)
+	UI.Tooltip(tile, function(self) return getTooltip(self.dungeon) end)
 	return tile
+end
+
+-- place: a dungeon or raid. Lit when it is selected or when nothing is.
+local function UpdateTile(tile, place, selected, isAny, text)
+	local on = isAny or selected
+	tile.dungeon = place
+	tile.Icon:SetDungeon(place)
+	tile.Icon.Short:SetText("")
+	tile.Icon.Texture:SetDesaturated(not on)
+	tile.Icon:SetAlpha(on and 1 or 0.6)
+	tile.Check:SetShown(selected or false)
+	tile.Best:SetText(text)
+	tile.Short:SetText(place.short)
+	tile.Short:SetTextColor(UI.Color(selected and "gold" or on and "white" or "muted"))
+end
+
+local function ToggleDungeon(dungeon)
+	Filters.ToggleDungeon(dungeon.groupID)
+end
+
+local function GetDungeonTooltip(dungeon)
+	return dungeon.name .. "\n" .. (dungeon.best > 0 and "Your best: +" .. dungeon.best or "Not completed this season")
 end
 
 local function CreateDungeons()
@@ -81,20 +102,10 @@ local function UpdateDungeons()
 	for index, dungeon in ipairs(dungeons) do
 		local tile = pane.Tiles[index]
 		if not tile then
-			tile = CreateTile(pane.Tiles.Block, index)
+			tile = CreateTile(pane.Tiles.Block, index, ToggleDungeon, GetDungeonTooltip)
 			pane.Tiles[index] = tile
 		end
-		tile.dungeon = dungeon
-		local selected = set and set[dungeon.groupID]
-		local on = not set or selected
-		tile.Icon:SetDungeon(dungeon)
-		tile.Icon.Short:SetText("")
-		tile.Icon.Texture:SetDesaturated(not on)
-		tile.Icon:SetAlpha(on and 1 or 0.6)
-		tile.Check:SetShown(selected or false)
-		tile.Best:SetText(dungeon.best > 0 and dungeon.best or "")
-		tile.Short:SetText(dungeon.short)
-		tile.Short:SetTextColor(UI.Color(selected and "gold" or on and "white" or "muted"))
+		UpdateTile(tile, dungeon, set and set[dungeon.groupID], not set, dungeon.best > 0 and dungeon.best or "")
 	end
 	local rows = math.max(1, math.ceil(#dungeons / TILES_PER_ROW))
 	pane.Tiles.Block:SetHeight(rows * TILE_HEIGHT)
@@ -244,9 +255,93 @@ local function CreateMore(anchor)
 	return block
 end
 
+-- Raids ---------------------------------------------------------------------
+
+local raidPage
+
+local function ToggleRaid(raid)
+	RaidFilters.Toggle("raids", raid.key)
+end
+
+-- The name, and my lockout at each difficulty.
+local function GetRaidTooltip(raid)
+	local lines = { raid.name }
+	for _, difficulty in ipairs(Raids.DIFFICULTIES) do
+		local lockout = Raids.GetLockout(raid, difficulty.key)
+		if lockout then
+			tinsert(lines, ("%s: %d/%d defeated"):format(difficulty.label, lockout.numDefeated, lockout.numBosses))
+		end
+	end
+	if #lines == 1 then
+		tinsert(lines, "No lockout this week")
+	end
+	return table.concat(lines, "\n")
+end
+
+-- My lockout at the hardest difficulty, "4/8".
+local function GetLockoutText(raid)
+	for index = #Raids.DIFFICULTIES, 1, -1 do
+		local lockout = Raids.GetLockout(raid, Raids.DIFFICULTIES[index].key)
+		if lockout then
+			return lockout.numDefeated .. "/" .. lockout.numBosses
+		end
+	end
+	return ""
+end
+
+-- Check buttons for a list of options. isChecked and onClick get the option's key.
+local function CreateChecks(title, options, anchor, columns, isChecked, onClick)
+	local label = Section(title, anchor)
+	local block = Block(label, math.ceil(#options / columns) * 20)
+	for index, option in ipairs(options) do
+		local button = UI.CheckButton(block, option.label, function() onClick(option.key) end)
+		button:SetPoint("TOPLEFT", (index - 1) % columns * CONTENT_WIDTH / columns - 3, -math.floor((index - 1) / columns) * 20)
+		button.IsOn = function() return isChecked(option.key) end
+		raidPage.Checks[option.key] = button
+	end
+	return block
+end
+
+-- For a set of options, where none selected means any.
+local function CreateSet(title, set, options, anchor, columns)
+	return CreateChecks(title, options, anchor, columns,
+		function(key) return RaidFilters.IsSelected(set, key) end,
+		function(key) RaidFilters.Toggle(set, key) end)
+end
+
+local function CreateRaidPage()
+	raidPage = content
+	raidPage.Checks, raidPage.Tiles = {}, {}
+	raidPage.Tiles.Block = Block(Section("Raids"), TILE_HEIGHT)
+	local last = CreateSet("Difficulty", "difficulties", Raids.DIFFICULTIES, raidPage.Tiles.Block, 3)
+	last = CreateChecks("Bosses", RaidFilters.PROGRESS, last, 1,
+		function(key) return RaidFilters.GetProgress() == key end, RaidFilters.SetProgress)
+	last = CreateChecks("Group", RaidFilters.GROUP, last, 1, RaidFilters.GetOption, RaidFilters.ToggleOption)
+	last = CreateSet("Playstyle", "playstyles", RaidFilters.PLAYSTYLES, last, 2)
+	return CreateChecks("More", { { key = "friends", label = "Friends and guild first" } }, last, 1,
+		function() return not Filters.GetLocal("friendsMixed") end,
+		function() Filters.SetLocal("friendsMixed", not Filters.GetLocal("friendsMixed")) end)
+end
+
+local function UpdateRaidPage()
+	local raids = Raids.GetAll()
+	for index, raid in ipairs(raids) do
+		local tile = raidPage.Tiles[index]
+		if not tile then
+			tile = CreateTile(raidPage.Tiles.Block, index, ToggleRaid, GetRaidTooltip)
+			raidPage.Tiles[index] = tile
+		end
+		UpdateTile(tile, raid, RaidFilters.IsSelected("raids", raid.key), RaidFilters.IsAny("raids"), GetLockoutText(raid))
+	end
+	raidPage.Tiles.Block:SetHeight(math.max(1, math.ceil(#raids / TILES_PER_ROW)) * TILE_HEIGHT)
+	for _, button in pairs(raidPage.Checks) do
+		button:SetChecked(button.IsOn())
+	end
+end
+
 -- Pane ----------------------------------------------------------------------
 
-function FilterPane.Update()
+local function UpdateDungeonPage()
 	UpdateDungeons()
 	UpdateParty()
 	UpdateRating()
@@ -256,8 +351,24 @@ function FilterPane.Update()
 	pane.MyClass:SetChecked(Filters.GetServer().needsMyClass)
 	pane.Leavers:SetChecked(Filters.GetLocal("hideLeavers"))
 	pane.Friends:SetChecked(not Filters.GetLocal("friendsMixed"))
-	content:SetHeight(math.max(1, content:GetTop() and pane.Last:GetBottom()
-		and content:GetTop() - pane.Last:GetBottom() + 4 or 500))
+end
+
+function FilterPane.Update()
+	local page = Data.IsRaid() and pane.RaidPage or pane.DungeonPage
+	if content ~= page then
+		content:Hide()
+		content = page
+		pane.Scroll:SetScrollChild(page)
+		pane.Scroll:SetVerticalScroll(0)
+		page:Show()
+	end
+	if Data.IsRaid() then
+		UpdateRaidPage()
+	else
+		UpdateDungeonPage()
+	end
+	content:SetHeight(math.max(1, content:GetTop() and content.Last:GetBottom()
+		and content:GetTop() - content.Last:GetBottom() + 4 or 500))
 end
 
 function FilterPane.Create(parent)
@@ -267,10 +378,19 @@ function FilterPane.Create(parent)
 	local scroll = CreateFrame("ScrollFrame", nil, pane, "ScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", 8, -8)
 	scroll:SetPoint("BOTTOMRIGHT", -20, 34)
-	content = CreateFrame("Frame", nil, scroll)
-	content:SetSize(CONTENT_WIDTH, 500)
-	scroll:SetScrollChild(content)
 	pane.Scroll = scroll
+	local function CreatePage()
+		content = CreateFrame("Frame", nil, scroll)
+		content:SetSize(CONTENT_WIDTH, 500)
+		return content
+	end
+
+	pane.RaidPage = CreatePage()
+	content.Last = CreateRaidPage()
+	content:Hide()
+
+	pane.DungeonPage = CreatePage()
+	scroll:SetScrollChild(content)
 
 	pane.OptionButtons = {}
 	local last = CreateDungeons()
@@ -278,7 +398,7 @@ function FilterPane.Create(parent)
 	last = CreateRating(last)
 	last = CreateOptions("Playstyle", Filters.PLAYSTYLES, last, pane.OptionButtons)
 	last = CreateOptions("Difficulty", Filters.DIFFICULTIES, last, pane.OptionButtons)
-	pane.Last = CreateMore(last)
+	content.Last = CreateMore(last)
 
 	local clear = UI.ActionButton(pane, "Clear all", 90, Filters.ClearAll)
 	clear:SetPoint("BOTTOMLEFT", 8, 6)

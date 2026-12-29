@@ -14,8 +14,11 @@ local addonName, ns = ...
 --
 -- The game can write one title itself: that of the player's own key. For other
 -- keys the player types it.
+--
+-- While the split pane shows raids, the page lists a raid instead: a "key" is then
+-- a raid at one difficulty (Keys.FromRaid).
 
-local UI, Data, Keys = ns.UI, ns.Data, ns.Keys
+local UI, Data, Keys, Raids = ns.UI, ns.Data, ns.Keys, ns.Raids
 local KeyForm = {}
 ns.KeyForm = KeyForm
 
@@ -62,7 +65,7 @@ local function CreateListing()
 		ShowError(problem)
 		return
 	end
-	local category = C_LFGList.GetLfgCategoryInfo(GROUP_FINDER_CATEGORY_ID_DUNGEONS)
+	local category = C_LFGList.GetLfgCategoryInfo(Data.GetCategory())
 	local activity = C_LFGList.GetActivityInfoTable(form.selectedActivity)
 	local created = C_LFGList.CreateListing({
 		activityIDs = { form.selectedActivity },
@@ -76,6 +79,12 @@ local function CreateListing()
 	end
 end
 
+-- Whether the game writes the title: for my own key, and for a raid when the text
+-- fields are locked because the account has no authenticator.
+local function HasGameTitle(key)
+	return key.isOwn or key.isRaid and IsActivityLockedForCustomText(Data.GetCategory(), key.activityID)
+end
+
 -- Fills in the title of my own key. For another key, removes a title that was
 -- filled in for mine. What the player typed stays.
 local function UpdateTitle(key)
@@ -84,7 +93,7 @@ local function UpdateTitle(key)
 		return
 	end
 	titleEdited = false
-	if key.isOwn then
+	if HasGameTitle(key) then
 		C_LFGList.SetEntryTitle(key.activityID, key.groupID, nil, Enum.LFGEntryGeneralPlaystyle.None)
 	elseif name:GetText() ~= "" and description.EditBox:GetText() == "" then
 		C_LFGList.ClearCreationTextFields() -- clears both fields
@@ -106,7 +115,7 @@ function KeyForm.Select(key, keepTitle)
 	form.key = key
 	-- Blizzard's fields look these up two levels above them.
 	form.selectedActivity = Keys.GetActivity(key)
-	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
+	form.selectedCategory = Data.GetCategory()
 	form.Dungeon:GenerateMenu()
 	form.List:Enable()
 	if not keepTitle then
@@ -119,18 +128,35 @@ function KeyForm.Select(key, keepTitle)
 	ns.Time("the key page", ns.UpdateFirstTab)
 end
 
--- Opens the page on my own key. Without one, no dungeon is selected.
+-- The raid that Blizzard's form has selected after Start a Group, else my first
+-- lockout with bosses left.
+local function GetFirstRaid()
+	local choice = ns.IsStartingGroup() and Raids.GetChoice(LFGListFrame.EntryCreation.selectedActivity)
+	if choice then
+		return Keys.FromRaid(choice)
+	end
+	for _, mine in ipairs(Raids.GetMyLockouts()) do
+		if mine.lockout.numDefeated < mine.lockout.numBosses then
+			return Keys.FromRaid(mine.choice)
+		end
+	end
+end
+
+-- Opens the page on my own key or a raid. Without one, nothing is selected.
 function KeyForm.Open()
-	local key = Keys.GetOwnKey() or {}
+	local isRaid = Data.IsRaid()
+	local key = isRaid and GetFirstRaid() or not isRaid and Keys.GetOwnKey() or {}
 	-- After Start a Group, Blizzard's form has just filled in the title of my
 	-- key. It has to stay: the game ignores a second try in the same click.
-	local hasTitle = ns.IsStartingGroup() and key.isOwn
+	local hasTitle = ns.IsStartingGroup() and key.activityID and HasGameTitle(key)
 		and LFGListFrame.EntryCreation.selectedActivity == key.activityID
 	if not hasTitle then
 		C_LFGList.ClearCreationTextFields()
 	end
 	titleEdited = false
 	form.NotKey:SetShown(ns.IsStartingGroup())
+	form.NotKey:SetText(isRaid and "More options" or "Not a key?")
+	form.Dungeon:SetDefaultText(isRaid and "Select a raid..." or "Select a dungeon...")
 	form:Show()
 	KeyForm.Select(key, hasTitle)
 end
@@ -166,6 +192,25 @@ local function CreateLabel(text, y)
 	label:SetText(text)
 end
 
+local function AddRaids(root)
+	local function IsSelected(choice)
+		return form.key ~= nil and form.key.activityID == choice.activityID
+	end
+	local function Select(choice)
+		KeyForm.Select(Keys.FromRaid(choice))
+	end
+	for _, raid in ipairs(Raids.GetAll()) do
+		if #raid.choices == 1 then
+			root:CreateRadio(raid.choices[1].fullName, IsSelected, Select, raid.choices[1])
+		else
+			local menu = root:CreateButton(raid.name)
+			for _, choice in ipairs(raid.choices) do
+				menu:CreateRadio(choice.label, IsSelected, Select, choice)
+			end
+		end
+	end
+end
+
 function KeyForm.Create(parent)
 	form = CreateFrame("Frame", nil, parent)
 	KeyForm.frame = form
@@ -179,7 +224,7 @@ function KeyForm.Create(parent)
 	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
 
-	-- For normal, heroic and mythic dungeons. Only after Start a Group, because
+	-- For normal, heroic and mythic dungeons, or a raid's item level. Only after Start a Group, because
 	-- Blizzard's form is then already open, behind the split pane.
 	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
 	form.NotKey:SetPoint("LEFT", form.Back, "RIGHT", 4, 0)
@@ -188,7 +233,15 @@ function KeyForm.Create(parent)
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
 	form.Dungeon:SetWidth(190)
 	form.Dungeon:SetDefaultText("Select a dungeon...")
+	form.Dungeon:SetSelectionText(function()
+		local key = form.key
+		return key and (key.isRaid and key.shortName or key.dungeon and key.dungeon.name) or nil
+	end)
 	form.Dungeon:SetupMenu(function(_, root)
+		if Data.IsRaid() then
+			AddRaids(root)
+			return
+		end
 		for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
 			root:CreateRadio(dungeon.name,
 				function(value) return form.key ~= nil and form.key.dungeon == value end,

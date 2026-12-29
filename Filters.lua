@@ -5,6 +5,7 @@ local addonName, ns = ...
 -- show in Blizzard's filter menu. The rest only exist here and hide results
 -- after they arrive. Every filter is applied to the current results at once;
 -- a new search is what makes the server pick a different set of groups.
+-- While the split pane shows raids, RaidFilters.lua answers instead.
 
 local Data = ns.Data
 local Filters = {}
@@ -108,12 +109,16 @@ end
 
 -- Local options -------------------------------------------------------------
 
+function Filters.GetSorts()
+	return Data.IsRaid() and ns.RaidFilters.SORTS or Filters.SORTS
+end
+
 function Filters.GetSort()
-	return Local().sort or "age"
+	return Local()[Data.IsRaid() and "raidSort" or "sort"] or "age"
 end
 
 function Filters.SetSort(key)
-	Local().sort = key
+	Local()[Data.IsRaid() and "raidSort" or "sort"] = key
 	ns.Refresh()
 end
 
@@ -281,6 +286,10 @@ end
 -- Clear and summary ---------------------------------------------------------
 
 function Filters.ClearAll()
+	if Data.IsRaid() then
+		ns.RaidFilters.ClearAll()
+		return
+	end
 	Local().openDamage = nil
 	Local().hideLeavers = nil
 	local server = Filters.GetServer()
@@ -309,6 +318,9 @@ end
 
 -- The active filters as { label, clear } for the chips above the results.
 function Filters.GetActive()
+	if Data.IsRaid() then
+		return ns.RaidFilters.GetActive()
+	end
 	local server = Filters.GetServer()
 	local active = {}
 	local function Add(label, clear)
@@ -422,7 +434,7 @@ end
 
 -- Returns the visible results in order.
 function Filters.Apply(results)
-	local passes, shown = BuildCheck(), {}
+	local passes, shown = Data.IsRaid() and ns.RaidFilters.BuildCheck() or BuildCheck(), {}
 	for _, result in ipairs(results) do
 		if passes(result) then
 			tinsert(shown, result)
@@ -444,6 +456,8 @@ function Filters.Apply(results)
 			return a.rating > b.rating
 		elseif sort == "size" and a.numMembers ~= b.numMembers then
 			return a.numMembers > b.numMembers
+		elseif sort == "bosses" and #a.defeated ~= #b.defeated then
+			return #a.defeated < #b.defeated
 		elseif a.age ~= b.age then
 			return a.age < b.age
 		end
