@@ -155,6 +155,8 @@ export default async (S, run) => {
   click(`${NS}.Applicants.ListKey`);
   step(`expect ${NS}.ApplicantTab:GetText() == "List a raid" and ${form}.selectedActivity == 3012 and ${form}.selectedCategory == 3 and ${name}:GetText() == ""`);
   step(`expect ${form}.Dungeon.Text:GetText() == "Heroic Venomous Abyss" and not ${form}.NotKey:IsShown()`);
+  // The playstyle is between Back and List Group
+  step(`expect ${form}.Style:GetLeft() >= ${form}.Back:GetRight() and ${form}.Style:GetRight() <= ${form}.List:GetLeft()`);
   shot('raid-7-list.png');
   const row = activity => `FLFG_ROW(${NS}.Applicants, function(d) return d.key and d.key.activityID == ${activity} end)`;
   step(`expect ${row(3012)}.Selected:IsShown() and not ${row(3011)}.Selected:IsShown()`);

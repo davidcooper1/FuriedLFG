@@ -310,6 +310,8 @@ export default async (S, run) => {
   step(`expect ${form}.key.isOwn and ${name}:GetText() == "+13" and ${form}.selectedActivity == 1002`);
   for (const level of [14, 13, 12]) visible(key(level));
   step(`expect ${key(13)}.Selected:IsShown() and not ${key(14)}.Selected:IsShown()`);
+  // The playstyle is between Back and List Group
+  step(`expect ${form}.Style:GetLeft() >= ${form}.Back:GetRight() and ${form}.Style:GetRight() <= ${form}.List:GetLeft()`);
   shot('8-list-own-key.png');
   step(`click ${form}.List`);
   step(`expect FLFG_ERROR == GROUP_FINDER_PLAYSTYLE_REQUIRED`);

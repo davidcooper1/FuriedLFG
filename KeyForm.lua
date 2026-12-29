@@ -155,6 +155,7 @@ function KeyForm.Open()
 	end
 	titleEdited = false
 	form.NotKey:SetShown(ns.IsStartingGroup())
+	form.Dungeon:SetPoint("RIGHT", form, "TOPRIGHT", ns.IsStartingGroup() and -102 or -8, -46)
 	form.NotKey:SetText(isRaid and "More options" or "Not a key?")
 	form.Dungeon:SetDefaultText(isRaid and "Select a raid..." or "Select a dungeon...")
 	form:Show()
@@ -224,14 +225,30 @@ function KeyForm.Create(parent)
 	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
 
+	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
+	form.List:SetPoint("TOPRIGHT", -6, -5)
+	UI.Tooltip(form.List, GetHint)
+
+	form.Style = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
+	form.Style:SetPoint("LEFT", form.Back, "RIGHT", 6, 0)
+	form.Style:SetPoint("RIGHT", form.List, "LEFT", -6, 0)
+	form.Style:SetDefaultText("Playstyle...")
+	form.Style:SetupMenu(function(_, root)
+		for index, name in ipairs(PLAYSTYLES) do
+			root:CreateRadio(_G["GROUP_FINDER_GENERAL_PLAYSTYLE" .. index],
+				function(value) return playstyle == value end,
+				function(value) playstyle = value end,
+				Enum.LFGEntryGeneralPlaystyle[name])
+		end
+	end)
+
 	-- For normal, heroic and mythic dungeons, or a raid's item level. Only after Start a Group, because
 	-- Blizzard's form is then already open, behind the split pane.
 	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
-	form.NotKey:SetPoint("LEFT", form.Back, "RIGHT", 4, 0)
+	form.NotKey:SetPoint("RIGHT", form, "TOPRIGHT", -6, -46)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
-	form.Dungeon:SetWidth(190)
 	form.Dungeon:SetDefaultText("Select a dungeon...")
 	form.Dungeon:SetSelectionText(function()
 		local key = form.key
@@ -263,23 +280,6 @@ function KeyForm.Create(parent)
 	form.DescriptionAnchor:SetPoint("TOPLEFT", 13, -112)
 	form.DescriptionAnchor:SetPoint("TOPRIGHT", -13, -112)
 	form.DescriptionAnchor:SetHeight(46)
-
-	form.Style = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
-	form.Style:SetPoint("LEFT", form.Dungeon, "RIGHT", 6, 0)
-	form.Style:SetPoint("RIGHT", form, "TOPRIGHT", -8, -46)
-	form.Style:SetDefaultText("Playstyle...")
-	form.Style:SetupMenu(function(_, root)
-		for index, name in ipairs(PLAYSTYLES) do
-			root:CreateRadio(_G["GROUP_FINDER_GENERAL_PLAYSTYLE" .. index],
-				function(value) return playstyle == value end,
-				function(value) playstyle = value end,
-				Enum.LFGEntryGeneralPlaystyle[name])
-		end
-	end)
-
-	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
-	form.List:SetPoint("TOPRIGHT", -6, -5)
-	UI.Tooltip(form.List, GetHint)
 
 	GetFields():HookScript("OnTextChanged", function(_, userInput)
 		if form.key then
