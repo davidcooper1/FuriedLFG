@@ -66,6 +66,15 @@ function C_EncounterJournal.GetInstanceForGameMap(mapID) return RAIDS[mapID - 31
 function EJ_GetInstanceInfo(id)
 	return RAIDS[id - 3200][1], "", 0, 0, 0, "Interface\\EncounterJournal\\UI-EJ-DUNGEONBUTTON-Midnight" .. id
 end
+-- Midnight is tier 12 there; its world bosses are the raid without difficulties
+local tier = 13
+function EJ_GetCurrentTier() return tier end
+function EJ_SelectTier(new) tier = new end
+function EJ_GetInstanceByIndex(index, isRaid)
+	if tier ~= 12 or not isRaid or index > #RAIDS + 1 then return nil end
+	if index == 1 and not demo.noWorldBossPicture then return 3300, "Midnight", "", 1, 7654321, 1, 1, 0, "", false end
+	return 3200 + index, "Raid", "", 1, 1, 1, 1, 1, "", true
+end
 local BOSSES = { "Sszara", "The Hollow Fang", "Venomweaver Ixil", "Zul'thek", "Coil of the Deep", "Mother Aspis", "Kezzik", "Ula'tek" }
 function EJ_GetEncounterInfoByIndex(index, id) return RAIDS[id - 3200][2] >= index and "Journal " .. index or nil end
 

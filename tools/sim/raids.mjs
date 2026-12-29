@@ -93,6 +93,7 @@ export default async (S, run) => {
   step(`expect ${F}.Tiles[6].Short:GetText() == "WB"`);
   const skull = (tile, name) => step(`expect ${F}.Tiles[${tile}].Icon.Symbol:IsShown() and ${F}.Tiles[${tile}].Icon.Symbol:GetAtlas():lower() == "ui-hud-minimap-guildbanner-${name}-large"`);
   skull(6, 'normal'); skull(7, 'heroic');
+  step(`expect ${F}.Tiles[6].Icon.Texture:GetTexture() == 7654321 and ${F}.Tiles[7].Icon.Texture:GetTexture() == 7654321 and EJ_GetCurrentTier() == 13`);
   step(`expect not ${F}.Tiles[1].Icon.Symbol:IsShown()`);
   step(`hover ${F}.Tiles[1]`); step('wait 0.2');
   step('expect GameTooltipTextLeft1:GetText():find("Normal: 8/8 defeated\\nHeroic: 3/8 defeated") and true');

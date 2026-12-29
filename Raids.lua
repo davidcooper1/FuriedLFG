@@ -76,12 +76,42 @@ local function ReadJournal(raid)
 	end
 end
 
--- World bosses get the skull that the minimap shows in a normal or heroic raid.
+-- On their picture, world bosses get the skull that the minimap shows in a normal or heroic raid.
 -- The game may only say in the name that one is heroic.
 local function GetWorldBossIcon(activity)
 	local isHeroic = Raids.GetDifficulty(activity) == "heroic"
 		or activity.fullName:lower():find(PLAYER_DIFFICULTY2:lower(), 1, true)
 	return isHeroic and "ui-hud-minimap-guildbanner-heroic-large" or "ui-hud-minimap-guildbanner-normal-large"
+end
+
+-- The Adventure Guide lists an expansion's world bosses as one of its raids, the one
+-- without difficulties. The selected expansion there has to be changed to find it.
+local function GetWorldBossPicture()
+	local previous = EJ_GetCurrentTier()
+	EJ_SelectTier(LFGListUtil_GetCurrentExpansion() + 1)
+	local picture
+	local index = 1
+	repeat
+		local instanceID, _, _, _, buttonImage, _, _, _, _, hasDifficulty = EJ_GetInstanceByIndex(index, true)
+		if instanceID and not hasDifficulty then
+			picture = buttonImage
+		end
+		index = index + 1
+	until picture or not instanceID
+	if previous and previous > 0 then
+		EJ_SelectTier(previous)
+	end
+	if picture and picture ~= 0 then
+		return picture, BUTTON_COORDS
+	end
+	-- Otherwise the middle of the picture behind the Group Finder's raid button
+	local textures = LFG_LIST_PER_EXPANSION_TEXTURES
+	local info = textures and C_Texture.GetAtlasInfo("groupfinder-background-raids-" .. (textures[LFGListUtil_GetCurrentExpansion()] or ""))
+	if info then
+		local width = (info.rightTexCoord - info.leftTexCoord) * info.height / info.width
+		local left = (info.leftTexCoord + info.rightTexCoord - width) / 2
+		return info.file, { left, left + width, info.topTexCoord, info.bottomTexCoord }
+	end
 end
 
 local function AddRaid(key, name, activityIDs)
@@ -110,6 +140,7 @@ local function AddRaid(key, name, activityIDs)
 			ReadJournal(raid)
 		end
 		if not raid.texture then
+			raid.texture, raid.coords = GetWorldBossPicture()
 			raid.atlas = GetWorldBossIcon(C_LFGList.GetActivityInfoTable(raid.choices[1].activityID))
 		end
 		tinsert(raids, raid)

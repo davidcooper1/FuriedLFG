@@ -328,26 +328,28 @@ function UI.DungeonIcon(parent, size)
 	icon.Frame = icon:CreateTexture(nil, "BORDER")
 	icon.Frame:SetAllPoints()
 	icon.Frame:SetAtlas("ChallengeMode-DungeonIconFrame")
-	icon.Symbol = icon:CreateTexture(nil, "ARTWORK") -- on black instead of a picture
+	icon.Symbol = icon:CreateTexture(nil, "ARTWORK") -- on top of the picture
 	icon.Symbol:SetPoint("CENTER")
 	icon.Symbol:SetSize(size * 0.65, size * 0.65)
 	icon.Short = icon:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	icon.Short:SetPoint("CENTER")
 	function icon:SetDungeon(dungeon)
 		local texture, atlas = dungeon and dungeon.texture, dungeon and dungeon.atlas
+		local hasPicture = texture and texture ~= 0
+		if hasPicture then
+			self.Texture:SetTexture(texture)
+			self.Texture:SetTexCoord(unpack(dungeon.coords or FULL_TEXTURE))
+		else
+			self.Texture:SetColorTexture(0, 0, 0, 0.6)
+		end
+		-- Darker behind a symbol, so that it stands out
+		local shade = hasPicture and atlas and 0.6 or 1
+		self.Texture:SetVertexColor(shade, shade, shade)
 		self.Symbol:SetShown(atlas ~= nil)
 		if atlas then
 			self.Symbol:SetAtlas(atlas)
-			self.Texture:SetColorTexture(0, 0, 0, 0.6)
-			self.Short:SetText("")
-		elseif texture and texture ~= 0 then
-			self.Texture:SetTexture(texture)
-			self.Texture:SetTexCoord(unpack(dungeon.coords or FULL_TEXTURE))
-			self.Short:SetText("")
-		else
-			self.Texture:SetColorTexture(0, 0, 0, 0.6)
-			self.Short:SetText(dungeon and dungeon.short or "")
 		end
+		self.Short:SetText(not hasPicture and not atlas and dungeon and dungeon.short or "")
 	end
 	return icon
 end
