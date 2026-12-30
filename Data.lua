@@ -30,6 +30,27 @@ local function GetDungeonCategory()
 	return GROUP_FINDER_CATEGORY_ID_DUNGEONS
 end
 
+-- The category that the split pane shows: dungeons or current raids.
+local category = GROUP_FINDER_CATEGORY_ID_DUNGEONS
+
+function Data.GetCategory()
+	return category
+end
+
+function Data.SetCategory(categoryID)
+	category = categoryID
+end
+
+function Data.IsRaid()
+	return category == ns.Raids.CATEGORY
+end
+
+-- How many players fit in a group for an activity. 0 means no limit of its own.
+function Data.GetMaxMembers(activity)
+	local count = activity and activity.maxNumPlayers or 0
+	return count > 0 and count or MAX_RAID_MEMBERS
+end
+
 -- Season dungeons -----------------------------------------------------------
 
 local BEST_LIFETIME = 5 -- seconds before the best runs are read again
@@ -126,6 +147,43 @@ function Data.GetKeystoneActivity(dungeon)
 	return dungeon.keystoneActivity
 end
 
+Data.MYTHIC_PLUS = "mythicplus"
+local DUNGEON_DIFFICULTIES = {
+	{ key = "normal", label = PLAYER_DIFFICULTY1, field = "isNormalActivity" },
+	{ key = "heroic", label = PLAYER_DIFFICULTY2, field = "isHeroicActivity" },
+	{ key = "mythic", label = PLAYER_DIFFICULTY6, field = "isMythicActivity" },
+}
+
+-- The difficulties to list a season dungeon at, as { activityID, difficulty, label }.
+-- Dungeons from older expansions may not have all of them.
+function Data.GetDungeonChoices(dungeon)
+	if not dungeon.choices then
+		local byDifficulty, choices = {}, {}
+		for _, activityID in ipairs(C_LFGList.GetAvailableActivities(GetDungeonCategory(), dungeon.groupID, Enum.LFGListFilter.PvE) or {}) do
+			local activity = C_LFGList.GetActivityInfoTable(activityID)
+			for _, difficulty in ipairs(DUNGEON_DIFFICULTIES) do
+				if activity and not activity.isMythicPlusActivity and activity[difficulty.field] then
+					byDifficulty[difficulty.key] = byDifficulty[difficulty.key] or activityID
+				end
+			end
+		end
+		for _, difficulty in ipairs(DUNGEON_DIFFICULTIES) do
+			if byDifficulty[difficulty.key] then
+				tinsert(choices, { activityID = byDifficulty[difficulty.key], difficulty = difficulty.key, label = difficulty.label })
+			end
+		end
+		local keystone = Data.GetKeystoneActivity(dungeon)
+		if keystone then
+			tinsert(choices, { activityID = keystone, difficulty = Data.MYTHIC_PLUS, label = PLAYER_DIFFICULTY_MYTHIC_PLUS })
+		end
+		if #choices == 0 then
+			return choices -- the game may not have the list yet
+		end
+		dungeon.choices = choices
+	end
+	return dungeon.choices
+end
+
 -- Search results ------------------------------------------------------------
 
 local activities = {} -- by ID; these do not change
@@ -168,18 +226,29 @@ local function ReadResult(resultID)
 	end
 	local activityID = info.activityIDs and info.activityIDs[1]
 	local activity = activityID and GetActivity(activityID)
-	local members = ReadMembers(resultID, info.numMembers)
-	if not members then
-		return nil, "secret"
-	end
-
-	local counts = { TANK = 0, HEALER = 0, DAMAGER = 0 }
-	local hasLeaver = false
-	for _, member in ipairs(members) do
-		if counts[member.role] then
-			counts[member.role] = counts[member.role] + 1
+	local isRaid = activity ~= nil and activity.categoryID == ns.Raids.CATEGORY
+	local members, counts, hasLeaver = {}, { TANK = 0, HEALER = 0, DAMAGER = 0 }, false
+	if isRaid then
+		-- Up to 40 players: only counted here, and read when they are shown.
+		local numbers = C_LFGList.GetSearchResultMemberCounts(resultID)
+		if numbers then
+			if IsSecret(numbers.TANK) then
+				return nil, "secret"
+			end
+			counts.TANK, counts.HEALER = numbers.TANK or 0, numbers.HEALER or 0
+			counts.DAMAGER = (numbers.DAMAGER or 0) + (numbers.NOROLE or 0)
 		end
-		hasLeaver = hasLeaver or member.isLeaver
+	else
+		members = ReadMembers(resultID, info.numMembers)
+		if not members then
+			return nil, "secret"
+		end
+		for _, member in ipairs(members) do
+			if counts[member.role] then
+				counts[member.role] = counts[member.role] + 1
+			end
+			hasLeaver = hasLeaver or member.isLeaver
+		end
 	end
 
 	local _, appStatus, pendingStatus = C_LFGList.GetApplicationInfo(resultID)
@@ -192,6 +261,12 @@ local function ReadResult(resultID)
 		activity = activity,
 		activityName = activityID and C_LFGList.GetActivityFullName(activityID, nil, info.isWarMode) or "",
 		groupID = activity and activity.groupFinderActivityGroupID,
+		isRaid = isRaid,
+		raidKey = isRaid and ns.Raids.GetKey(activityID, activity) or nil,
+		raidChoice = isRaid and ns.Raids.GetChoice(activityID) or nil,
+		difficulty = isRaid and ns.Raids.GetDifficulty(activity) or nil,
+		defeated = isRaid and C_LFGList.GetSearchResultEncounterInfo(resultID) or {}, -- names of bosses
+		maxMembers = Data.GetMaxMembers(activity),
 		playstyle = info.generalPlaystyle,
 		rating = info.leaderOverallDungeonScore or 0,
 		requiredRating = info.requiredDungeonScore or 0,
@@ -211,6 +286,25 @@ local function ReadResult(resultID)
 	}
 end
 Data.ReadResult = ReadResult
+
+-- Reads the players of a raid group, once the game has all of them.
+function Data.LoadMembers(result)
+	if result.isRaid and not result.hasMembers and not IsHidden() then
+		local members = ReadMembers(result.id, result.numMembers)
+		if members then
+			result.members = members
+			result.hasMembers = #members == result.numMembers
+		end
+	end
+end
+
+-- The dungeon or raid of a group or listing, for its icon.
+function Data.GetPlace(group)
+	if group.isRaid then
+		return ns.Raids.Get(group.raidKey)
+	end
+	return Data.GetDungeon(group.groupID)
+end
 
 -- Reading 100 groups takes several hundred calls, too many to repeat on every
 -- redraw. A group is read again when the game says that it changed.
@@ -294,7 +388,8 @@ function Data.GetResults()
 		local result, problem = GetResult(resultID)
 		if problem then
 			return nil, problem
-		elseif result then
+		elseif result and (not result.activity or result.activity.categoryID == category) then
+			-- Others are left from a search in another category
 			tinsert(results, result)
 		end
 	end
@@ -375,13 +470,25 @@ function Data.GetSignUpRoles()
 	return available, picked
 end
 
+-- The units of the player's group, with the player.
+function Data.GetOwnUnits()
+	local units = {}
+	if IsInRaid(LE_PARTY_CATEGORY_HOME) then
+		for index = 1, GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) do
+			tinsert(units, "raid" .. index)
+		end
+	else
+		tinsert(units, "player")
+		for index = 1, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
+			tinsert(units, "party" .. index)
+		end
+	end
+	return units
+end
+
 function Data.GetOwnMembers()
 	local members = {}
-	local units = { "player" }
-	for index = 1, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
-		tinsert(units, "party" .. index)
-	end
-	for _, unit in ipairs(units) do
+	for _, unit in ipairs(Data.GetOwnUnits()) do
 		if UnitExists(unit) then
 			local className, class = GetUnitClass(unit)
 			tinsert(members, { role = GetUnitRole(unit), class = class, className = className })
@@ -411,12 +518,16 @@ function Data.GetListing()
 	end
 	local activityID = info.activityIDs[1]
 	local activity = C_LFGList.GetActivityInfoTable(activityID)
+	local isRaid = activity ~= nil and activity.categoryID == ns.Raids.CATEGORY
 	return {
 		title = info.name,
 		activityID = activityID,
 		activity = activity,
 		activityName = activity and activity.fullName or "",
 		groupID = activity and activity.groupFinderActivityGroupID,
+		isRaid = isRaid,
+		raidKey = isRaid and ns.Raids.GetKey(activityID, activity) or nil,
+		maxMembers = Data.GetMaxMembers(activity),
 	}
 end
 
@@ -446,6 +557,7 @@ local function ReadApplicantMember(applicantID, index, activityID)
 		return nil
 	end
 	local specName = specID and select(2, GetSpecializationInfoByID(specID))
+	-- Of a dungeon only; a raid has no best run.
 	local best = activityID and C_LFGList.GetApplicantDungeonScoreForListing(applicantID, index, activityID)
 	return {
 		index = index,
@@ -484,16 +596,22 @@ local function PickRole(member, applicantID, open)
 end
 
 -- Returns the applicants, best fit first, and the open spots per role after
--- the current group and everyone already invited.
+-- the current group and everyone already invited. In a raid any role is open as
+-- long as there is room.
 function Data.GetApplicants(listing)
-	local open = {}
-	local own = Data.CountRoles(Data.GetOwnMembers())
+	local isRaid = listing and listing.isRaid
+	local open, room = {}, math.huge
+	local ownMembers = Data.GetOwnMembers()
+	local own = Data.CountRoles(ownMembers)
 	for _, role in ipairs(Data.ROLES) do
-		open[role] = Data.PARTY[role] - (own[role] or 0)
+		open[role] = isRaid and math.huge or Data.PARTY[role] - (own[role] or 0)
 	end
 
 	if IsHidden() then
 		return nil, open, "secret"
+	end
+	if isRaid then
+		room = listing.maxMembers - #ownMembers - C_LFGList.GetNumInvitedApplicantMembers()
 	end
 	local applicants = {}
 	for _, applicantID in ipairs(C_LFGList.GetApplicants() or {}) do
@@ -507,13 +625,15 @@ function Data.GetApplicants(listing)
 				order = info.displayOrderID or applicantID,
 				members = {},
 				rating = 0,
+				itemLevel = 0,
 			}
 			for index = 1, info.numMembers do
-				local member = ReadApplicantMember(applicantID, index, listing and listing.activityID)
+				local member = ReadApplicantMember(applicantID, index, not isRaid and listing and listing.activityID)
 				if not member then
 					return nil, open, "secret"
 				end
 				applicant.rating = math.max(applicant.rating, member.rating)
+				applicant.itemLevel = math.max(applicant.itemLevel, member.itemLevel)
 				tinsert(applicant.members, member)
 			end
 			if applicant.status == "invited" then
@@ -529,7 +649,7 @@ function Data.GetApplicants(listing)
 	for _, applicant in ipairs(applicants) do
 		if applicant.status ~= "invited" then
 			local left = CopyTable(open)
-			applicant.fits = true
+			applicant.fits = #applicant.members <= room
 			for _, member in ipairs(applicant.members) do
 				member.role = PickRole(member, applicant.id, left)
 				left[member.role] = left[member.role] - 1
@@ -552,7 +672,9 @@ function Data.GetApplicants(listing)
 		local rankA, rankB = Rank(a), Rank(b)
 		if rankA ~= rankB then
 			return rankA < rankB
-		elseif a.rating ~= b.rating then
+		elseif isRaid and a.itemLevel ~= b.itemLevel then
+			return a.itemLevel > b.itemLevel
+		elseif not isRaid and a.rating ~= b.rating then
 			return a.rating > b.rating
 		end
 		return a.id < b.id
@@ -566,7 +688,13 @@ function Data.InviteApplicant(applicant)
 			C_LFGList.SetApplicantMemberRole(applicant.id, member.index, member.role)
 		end
 	end
-	C_LFGList.InviteApplicant(applicant.id)
+	-- As Blizzard's button: a party of more than 5 has to become a raid first.
+	local count = GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) + #applicant.members + C_LFGList.GetNumInvitedApplicantMembers()
+	if not IsInRaid(LE_PARTY_CATEGORY_HOME) and count > MAX_PARTY_MEMBERS + 1 then
+		StaticPopup_Show("LFG_LIST_INVITING_CONVERT_TO_RAID", nil, nil, applicant.id)
+	else
+		C_LFGList.InviteApplicant(applicant.id)
+	end
 end
 
 function Data.DismissApplicant(applicant)

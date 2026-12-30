@@ -60,6 +60,40 @@ function Keys.GetOwnKey()
 	}
 end
 
+-- A raid at one difficulty (Raids.lua) in the form of a key, for the page that
+-- lists one.
+function Keys.FromRaid(choice)
+	return {
+		id = "raid:" .. choice.activityID,
+		isRaid = true,
+		activityID = choice.activityID,
+		groupID = choice.groupID,
+		dungeon = choice.raid,
+		dungeonName = choice.fullName,
+		difficulty = choice.difficulty,
+		maxMembers = choice.maxMembers,
+	}
+end
+
+-- A season dungeon at one difficulty (Data.GetDungeonChoices). For Mythic+ that is
+-- my own key if it is for this dungeon.
+function Keys.FromDungeon(dungeon, choice)
+	local isKey = choice.difficulty == Data.MYTHIC_PLUS
+	local own = isKey and Keys.GetOwnKey()
+	if own and own.groupID == dungeon.groupID then
+		return own
+	end
+	return {
+		id = "dungeon",
+		notKey = not isKey,
+		activityID = choice.activityID,
+		groupID = dungeon.groupID,
+		dungeon = dungeon,
+		dungeonName = dungeon.name,
+		difficulty = choice.difficulty,
+	}
+end
+
 -- Keys of the group with mine, highest first, and the names of those who did
 -- not answer or have no key.
 function Keys.GetGroupKeys()
@@ -104,15 +138,19 @@ end
 -- those of Blizzard's own button.
 function Keys.GetProblem(key)
 	if not key.dungeonName then
-		return "Select a dungeon first."
+		return Data.IsRaid() and "Select a raid first." or "Select a dungeon first."
 	end
 	local activityID = Keys.GetActivity(key)
 	if not activityID then
 		return "This dungeon cannot be listed as a Mythic+ group."
 	end
-	-- Without an authenticator the text fields are locked, and the game lists
-	-- own keys only.
-	if not key.isOwn and IsActivityLockedForCustomText(GROUP_FINDER_CATEGORY_ID_DUNGEONS, activityID) then
+	-- Without an authenticator the text fields are locked, and of the keys the
+	-- game lists only my own.
+	if key.isRaid then
+		if GetNumGroupMembers(LE_PARTY_CATEGORY_HOME) >= key.maxMembers then
+			return LFG_LIST_TOO_MANY_FOR_ACTIVITY:format(key.maxMembers)
+		end
+	elseif not key.isOwn and not key.notKey and IsActivityLockedForCustomText(GROUP_FINDER_CATEGORY_ID_DUNGEONS, activityID) then
 		return LFG_AUTHENTICATOR_BUTTON_MYTHIC_PLUS_TOOLTIP
 	end
 	-- Blizzard only keeps this button up to date while its search panel is the

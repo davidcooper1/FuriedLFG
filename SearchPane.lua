@@ -7,7 +7,7 @@ local addonName, ns = ...
 -- is protected (addons cannot write it) and the client reads it on its own when
 -- a search starts.
 
-local UI, Data, Filters, Friends = ns.UI, ns.Data, ns.Filters, ns.Friends
+local UI, Data, Filters, Friends, Raids, RaidFilters = ns.UI, ns.Data, ns.Filters, ns.Friends, ns.Raids, ns.RaidFilters
 local SearchPane = {}
 ns.SearchPane = SearchPane
 
@@ -16,6 +16,8 @@ local ROW_HEIGHT = 42
 local MEMBER_HEIGHT = 17
 local SPEC_WIDTH = 132 -- fits "Marksmanship Hunter"
 local MAX_CHIPS = 12
+local ICONS_PER_LINE, ICON_SPACING = 17, 20 -- players of an expanded raid group
+local TEXT_WIDTH = ICONS_PER_LINE * ICON_SPACING
 
 local pane
 local results = {}
@@ -25,6 +27,36 @@ local expandedID
 
 local function GetSearchPanel()
 	return LFGListFrame.SearchPanel
+end
+
+-- The server gives up to 100 groups, so the selected raids and difficulties are
+-- sent along. Blizzard's own search cannot do that. This does the same as
+-- LFGListSearchPanel_DoSearch otherwise. If the game refuses such a search, the
+-- next one is Blizzard's again.
+local isNarrowed, isRefused = false, false
+
+local function SearchRaids(panel)
+	-- After Browse Groups, the panel has all filters of the listed activity
+	if panel.filters ~= Enum.LFGListFilter.Recommended then
+		LFGListSearchPanel_SetCategory(panel, Raids.CATEGORY, Enum.LFGListFilter.Recommended, LFGListFrame.baseFilters)
+	end
+	local activityIDs = not isRefused and RaidFilters.GetActivityIDs() or nil
+	isNarrowed, isRefused = activityIDs ~= nil, false
+	if not activityIDs then
+		LFGListSearchPanel_DoSearch(panel)
+		return
+	end
+	C_LFGList.Search(panel.categoryID, panel.filters, panel.preferredFilters, C_LFGList.GetLanguageSearchFilter(), nil, nil, activityIDs)
+	panel.searching, panel.searchFailed, panel.selectedResult = true, false, nil
+	LFGListSearchPanel_UpdateResultList(panel)
+	SearchPane.OnSearchStarted()
+end
+
+function SearchPane.OnSearchFailed()
+	if isNarrowed then
+		isNarrowed, isRefused = false, true
+		ns.Debug("the search for single raids failed; the next one asks for all raids")
+	end
 end
 
 -- Not while listings are hidden: Blizzard's code would then read them for this
@@ -37,8 +69,12 @@ function SearchPane.Search()
 	local panel = GetSearchPanel()
 	expandedID = nil
 	panel.SearchBox:ClearFocus()
-	Filters.GetServer() -- puts back party spots that the game reset, before they are sent
-	LFGListSearchPanel_DoSearch(panel)
+	if Data.IsRaid() then
+		SearchRaids(panel)
+	else
+		Filters.GetServer() -- puts back party spots that the game reset, before they are sent
+		LFGListSearchPanel_DoSearch(panel)
+	end
 	ns.Refresh()
 end
 
@@ -52,9 +88,33 @@ end
 
 -- Rows ----------------------------------------------------------------------
 
+-- The bosses that a raid group has defeated and the friends in it, or nil.
+local function GetRaidTexts(result)
+	local bosses = #result.defeated > 0 and LFG_LIST_BOSSES_DEFEATED .. " " .. table.concat(result.defeated, ", ")
+		or result.difficulty and "No boss defeated yet." or nil
+	local friends = Friends.GetNames(result)
+	return bosses, friends and LFG_LIST_TOOLTIP_FRIENDS_IN_GROUP .. " " .. friends
+end
+
+-- Heights in the details of a raid group: the players, and each text with a gap.
+local function GetRaidHeights(result)
+	local function GetTextHeight(text)
+		if not text then
+			return 0
+		end
+		pane.Measure:SetText(text)
+		return math.ceil(pane.Measure:GetStringHeight()) + 5
+	end
+	local bosses, friends = GetRaidTexts(result)
+	return math.ceil(#result.members / ICONS_PER_LINE) * ICON_SPACING, GetTextHeight(bosses), GetTextHeight(friends)
+end
+
 local function GetExtent(result)
 	if result.id ~= expandedID then
 		return ROW_HEIGHT
+	elseif result.isRaid then
+		local players, bosses, friends = GetRaidHeights(result)
+		return ROW_HEIGHT + players + bosses + friends + 38
 	end
 	local lines = #result.members + (result.otherFriends and 1 or 0)
 	return ROW_HEIGHT + lines * MEMBER_HEIGHT + 38
@@ -216,10 +276,33 @@ local function SetTooltipMember(owner, member, result)
 	end
 end
 
-local function CreateDetails(row)
+-- The part of an expanded row below its title, with the button to sign up.
+local function CreateDetailsFrame(row)
 	local details = CreateFrame("Frame", nil, row)
 	details:SetPoint("TOPLEFT", 0, -ROW_HEIGHT)
 	details:SetPoint("BOTTOMRIGHT")
+	details.SignUp = UI.ActionButton(details, SIGN_UP, 96, function() SignUp(row) end)
+	details.SignUp:SetPoint("BOTTOMLEFT", 46, 8)
+	UI.Tooltip(details.SignUp, function() return details.SignUp.problem end)
+	details.Requirement = UI.Text(details, "GameFontHighlightSmall", "warning")
+	details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
+	return details
+end
+
+-- A raid group: an icon for each player, the bosses and the friends.
+local function CreateRaidDetails(row)
+	local details = CreateDetailsFrame(row)
+	details.Icons = {}
+	for _, key in ipairs({ "Bosses", "Friends" }) do
+		details[key] = UI.Text(details, "GameFontHighlightSmall", "muted")
+		details[key]:SetWidth(TEXT_WIDTH)
+		details[key]:SetWordWrap(true)
+	end
+	return details
+end
+
+local function CreateDetails(row)
+	local details = CreateDetailsFrame(row)
 	details.Members = {}
 	for index = 1, 5 do
 		local line = CreateFrame("Frame", nil, details)
@@ -249,11 +332,6 @@ local function CreateDetails(row)
 	end
 	details.OtherFriends = UI.Text(details, "GameFontHighlightSmall", "muted")
 	details.OtherFriends:SetPoint("RIGHT", -8, 0)
-	details.SignUp = UI.ActionButton(details, SIGN_UP, 96, function() SignUp(row) end)
-	details.SignUp:SetPoint("BOTTOMLEFT", 46, 8)
-	UI.Tooltip(details.SignUp, function() return details.SignUp.problem end)
-	details.Requirement = UI.Text(details, "GameFontHighlightSmall", "warning")
-	details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
 	return details
 end
 
@@ -262,6 +340,13 @@ local function GetHoveredMember(row)
 	for _, slot in ipairs(row.Slots) do
 		if slot.member and slot:IsMouseMotionFocus() then
 			return slot.member
+		end
+	end
+	if row.RaidDetails and row.RaidDetails:IsShown() then
+		for _, icon in ipairs(row.RaidDetails.Icons) do
+			if icon:IsShown() and icon:IsMouseOver() then
+				return icon.member
+			end
 		end
 	end
 	if row.Details and row.Details:IsShown() then
@@ -405,6 +490,9 @@ local function CreateRow(row)
 		row.Slots[index] = slot
 	end
 
+	row.Counts = UI.RoleCounts(row, 16)
+	row.Counts:SetPoint("TOPRIGHT", -52, -13)
+
 	row.Title = UI.Text(row, "GameFontNormal")
 	row.Title:SetPoint("TOPLEFT", 46, -6)
 	row.Title:SetPoint("RIGHT", row.Slots[1], "LEFT", -8, 0)
@@ -448,15 +536,83 @@ end
 
 local ROLE_ORDER = { TANK = 1, HEALER = 2, DAMAGER = 3 }
 
+-- The button to sign up, or why there is none, and what the leader requires.
+local function UpdateSignUp(details, result)
+	local status, color = SearchPane.GetStatusText(result)
+	local signUpProblem = GetSignUpProblem()
+	details.SignUp:SetShown(not status)
+	details.SignUp:SetEnabled(not signUpProblem)
+	details.SignUp.problem = signUpProblem
+
+	-- The requirement comes after the button and only when the leader set one.
+	local needs = {}
+	if result.requiredRating > 0 then
+		tinsert(needs, BreakUpLargeNumbers(result.requiredRating) .. " rating")
+	end
+	if result.requiredItemLevel > 0 then
+		tinsert(needs, result.requiredItemLevel .. " item level")
+	end
+	details.Requirement:ClearAllPoints()
+	if status then
+		details.Requirement:SetPoint("BOTTOMLEFT", 46, 13)
+		details.Requirement:SetText(result.isOwn and "This is your group." or status)
+		details.Requirement:SetTextColor(UI.Color(color))
+	else
+		details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
+		details.Requirement:SetText(#needs > 0 and "Needs " .. table.concat(needs, ", ") or "")
+		details.Requirement:SetTextColor(UI.Color("warning"))
+	end
+end
+
+-- The members by role and then by class.
+local function SortMembers(result)
+	local members = { unpack(result.members) } -- sorted here, so not the list itself
+	table.sort(members, function(a, b)
+		local orderA, orderB = ROLE_ORDER[a.role] or 4, ROLE_ORDER[b.role] or 4
+		if orderA ~= orderB or not result.isRaid then
+			return orderA < orderB
+		end
+		return (a.class or "") < (b.class or "")
+	end)
+	return members
+end
+
+local function UpdateRaidDetails(row, result)
+	row.RaidDetails = row.RaidDetails or CreateRaidDetails(row)
+	local details = row.RaidDetails
+	details:Show()
+	local members = SortMembers(result)
+	for index = 1, math.max(#members, #details.Icons) do
+		local member, icon = members[index], details.Icons[index]
+		if not icon then
+			icon = UI.RoleSlot(details, 18)
+			icon:SetPoint("TOPLEFT", 46 + (index - 1) % ICONS_PER_LINE * ICON_SPACING,
+				-math.floor((index - 1) / ICONS_PER_LINE) * ICON_SPACING)
+			AddMemberTooltip(icon, row)
+			details.Icons[index] = icon
+		end
+		icon:SetShown(member ~= nil)
+		if member then
+			icon:SetRole(UI.ROLE_NAME[member.role] and member.role or "DAMAGER", member.class)
+		end
+		SetTooltipMember(icon, member, result)
+	end
+
+	local players, bossesHeight = GetRaidHeights(result)
+	local bosses, friends = GetRaidTexts(result)
+	details.Bosses:SetPoint("TOPLEFT", 46, -players - 2)
+	details.Bosses:SetText(bosses or "")
+	details.Friends:SetPoint("TOPLEFT", 46, -players - bossesHeight - 2)
+	details.Friends:SetText(friends or "")
+	UpdateSignUp(details, result)
+end
+
 local function UpdateDetails(row, result)
 	row.Details = row.Details or CreateDetails(row)
 	local details = row.Details
 	details:Show()
 
-	local members = { unpack(result.members) } -- sorted here, so not the list itself
-	table.sort(members, function(a, b)
-		return (ROLE_ORDER[a.role] or 4) < (ROLE_ORDER[b.role] or 4)
-	end)
+	local members = SortMembers(result)
 	for index, line in ipairs(details.Members) do
 		local member = members[index]
 		line:SetShown(member ~= nil)
@@ -494,30 +650,7 @@ local function UpdateDetails(row, result)
 		details.OtherFriends:SetText(LFG_LIST_TOOLTIP_FRIENDS_IN_GROUP .. " " .. result.otherFriends)
 	end
 
-	local status, color = SearchPane.GetStatusText(result)
-	local signUpProblem = GetSignUpProblem()
-	details.SignUp:SetShown(not status)
-	details.SignUp:SetEnabled(not signUpProblem)
-	details.SignUp.problem = signUpProblem
-
-	-- The requirement comes after the button and only when the leader set one.
-	local needs = {}
-	if result.requiredRating > 0 then
-		tinsert(needs, BreakUpLargeNumbers(result.requiredRating) .. " rating")
-	end
-	if result.requiredItemLevel > 0 then
-		tinsert(needs, result.requiredItemLevel .. " item level")
-	end
-	details.Requirement:ClearAllPoints()
-	if status then
-		details.Requirement:SetPoint("BOTTOMLEFT", 46, 13)
-		details.Requirement:SetText(result.isOwn and "This is your group." or status)
-		details.Requirement:SetTextColor(UI.Color(color))
-	else
-		details.Requirement:SetPoint("LEFT", details.SignUp, "RIGHT", 10, 0)
-		details.Requirement:SetText(#needs > 0 and "Needs " .. table.concat(needs, ", ") or "")
-		details.Requirement:SetTextColor(UI.Color("warning"))
-	end
+	UpdateSignUp(details, result)
 end
 
 local function GetPlaystyleLabel(playstyle)
@@ -529,7 +662,8 @@ end
 function SearchPane.GetSubtitle(result)
 	local dungeon = Data.GetDungeon(result.groupID)
 	local activity = result.activity
-	local text = activity and activity.isMythicPlusActivity and dungeon and dungeon.name or result.activityName
+	local text = activity and activity.isMythicPlusActivity and dungeon and dungeon.name
+		or result.raidChoice and result.raidChoice.shortName or result.activityName
 	local playstyle = GetPlaystyleLabel(result.playstyle)
 	return playstyle and text .. ", " .. playstyle or text
 end
@@ -537,29 +671,45 @@ end
 local function UpdateRow(row, result)
 	local expanded = result.id == expandedID
 	row.Selected:SetShown(expanded)
-	row.Art:SetDungeon(Data.GetDungeon(result.groupID))
+	row.Art:SetDungeon(Data.GetPlace(result))
 	row.Title:SetText(result.title)
 	row.Title:SetTextColor(UI.Color(result.friends > 0 and "friend" or "gold"))
 	row.Sub:SetText(SearchPane.GetSubtitle(result))
-	SearchPane.SetSlots(row.Slots, result.members)
+	row.Counts:SetShown(result.isRaid)
+	if result.isRaid then
+		row.Counts:SetCounts(result.counts)
+	else
+		SearchPane.SetSlots(row.Slots, result.members)
+	end
 	if GameTooltip:IsOwned(row) then
 		ShowDescription(row)
 	end
 	for _, slot in ipairs(row.Slots) do
-		SetTooltipMember(slot, slot.member, result)
+		slot:SetShown(not result.isRaid)
+		SetTooltipMember(slot, not result.isRaid and slot.member or nil, result)
 	end
 
 	local status, color = SearchPane.GetStatusText(result)
 	row.Age:SetWidth(status and 54 or 30)
 	row.Age:SetText(status or Data.FormatAge(result.age))
 	row.Age:SetTextColor(UI.Color(color or "muted"))
-	row.Rating:SetText(Data.ColorRating(result.rating))
+	if result.isRaid then
+		row.Rating:SetText(Raids.GetProgress(result))
+		row.Rating:SetTextColor(UI.Color(#result.defeated > 0 and "gold" or "good"))
+	else
+		row.Rating:SetText(Data.ColorRating(result.rating))
+		row.Rating:SetTextColor(UI.Color("white"))
+	end
 	row:SetAlpha((Filters.IsDeclined(result.status) or result.isDelisted) and 0.5 or 1)
 
-	if expanded then
-		UpdateDetails(row, result)
-	elseif row.Details then
+	if row.Details then
 		row.Details:Hide()
+	end
+	if row.RaidDetails then
+		row.RaidDetails:Hide()
+	end
+	if expanded then
+		(result.isRaid and UpdateRaidDetails or UpdateDetails)(row, result)
 	end
 end
 
@@ -641,6 +791,13 @@ function SearchPane.Update()
 	pane.List:SetRows(shown)
 end
 
+-- The split pane went from dungeons to raids, or back.
+function SearchPane.OnCategoryChanged()
+	expandedID = nil
+	pane.hasSearched = false
+	pane.Sort:GenerateMenu()
+end
+
 function SearchPane.OnSearchStarted()
 	pane.hasSearched = true
 	expandedID = nil
@@ -685,7 +842,7 @@ function SearchPane.Create(parent)
 	pane.Sort:SetWidth(110)
 	pane.Sort:SetPoint("RIGHT", -2, 0)
 	pane.Sort:SetupMenu(function(_, root)
-		for _, sort in ipairs(Filters.SORTS) do
+		for _, sort in ipairs(Filters.GetSorts()) do
 			root:CreateRadio(sort.label, function(key) return Filters.GetSort() == key end, Filters.SetSort, sort.key)
 		end
 	end)
@@ -697,6 +854,13 @@ function SearchPane.Create(parent)
 	pane.List = UI.List(pane, { extent = GetExtent, create = CreateRow, update = UpdateRow })
 	pane.List:SetPoint("TOPLEFT", pane.Bar, "BOTTOMLEFT", 0, -5)
 	pane.List:SetPoint("BOTTOMRIGHT", -4, 26)
+
+	-- Never shown: tells how high a text in the details of a raid group will be.
+	pane.Measure = UI.Text(pane, "GameFontHighlightSmall")
+	pane.Measure:SetWidth(TEXT_WIDTH)
+	pane.Measure:SetWordWrap(true)
+	pane.Measure:SetAlpha(0)
+	pane.Measure:SetPoint("TOPLEFT")
 
 	pane.Message = CreateFrame("Frame", nil, pane)
 	pane.Message:SetAllPoints(pane.List)

@@ -16,16 +16,18 @@ local DUNGEONS = { -- name, best level, icon
 	{ "Ruby Life Pools", 11, "Achievement_Dungeon_LifePools" },
 }
 -- groupID 101..108, Mythic+ activity 1001..1008, challenge map 501..508
+-- Normal, Heroic and Mythic: 1101.., 1201.., 1301..; King's Rest has only Mythic and Mythic+
+local DIFFICULTIES = { [0] = "Mythic Keystone", "Normal", "Heroic", "Mythic" }
 local function Activity(id)
-	local index = id - 1000
-	local dungeon = DUNGEONS[index]
+	local index, difficulty = id % 100, math.floor(id / 100) - 10
+	local dungeon = DIFFICULTIES[difficulty] and DUNGEONS[index]
 	return dungeon and {
-		fullName = dungeon[1] .. " (Mythic Keystone)", shortName = "Mythic+", categoryID = 2,
+		fullName = dungeon[1] .. " (" .. DIFFICULTIES[difficulty] .. ")", shortName = difficulty == 0 and "Mythic+" or DIFFICULTIES[difficulty], categoryID = 2,
 		groupFinderActivityGroupID = 100 + index, ilvlSuggestion = 0, filters = 0, minLevel = 90,
 		minLevelSuggestion = 90, maxLevelSuggestion = 90, maxNumPlayers = 5, displayType = 0, orderIndex = index,
-		useHonorLevel = false, showQuickJoinToast = true, isMythicPlusActivity = true, isRatedPvpActivity = false,
-		isCurrentRaidActivity = false, isPvpActivity = false, isMythicActivity = false, allowCrossFaction = true,
-		isHeroicActivity = false, isNormalActivity = false, mapID = 2000 + index, difficultyID = 8,
+		useHonorLevel = false, showQuickJoinToast = true, isMythicPlusActivity = difficulty == 0, isRatedPvpActivity = false,
+		isCurrentRaidActivity = false, isPvpActivity = false, isMythicActivity = difficulty == 3, allowCrossFaction = true,
+		isHeroicActivity = difficulty == 2, isNormalActivity = difficulty == 1, mapID = 2000 + index, difficultyID = 8,
 		redirectedDifficultyID = 0, useDungeonRoleExpectations = true,
 	} or nil
 end
@@ -106,7 +108,12 @@ function L.GetAvailableActivityGroups()
 	return ids
 end
 function L.GetActivityGroupInfo(groupID) return DUNGEONS[groupID - 100] and DUNGEONS[groupID - 100][1], groupID end
-function L.GetAvailableActivities(_, groupID)
+function L.GetAvailableActivities(_, groupID, filter)
+	local index = groupID and groupID - 100
+	if index and filter == Enum.LFGListFilter.PvE then
+		if index == 6 then return { 1006, 1306 } end
+		return { 1000 + index, 1300 + index, 1200 + index, 1100 + index }
+	end
 	if groupID then return { groupID + 900 } end
 	local ids = {}
 	for index = 1, #DUNGEONS do ids[index] = 1000 + index end
