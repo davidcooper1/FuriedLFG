@@ -371,7 +371,7 @@ function L.GetApplicantInfo(id)
 	local applicant = Find(id)
 	if not applicant then return nil end
 	return { applicantID = id, applicationStatus = applicant.applicationStatus, numMembers = #applicant.members,
-		isNew = false, comment = "", displayOrderID = id }
+		isNew = applicant.isNew, comment = "", displayOrderID = applicant.displayOrderID }
 end
 function L.GetApplicantMemberInfo(id, index)
 	local member = Find(id).members[index]

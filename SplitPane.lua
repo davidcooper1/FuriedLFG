@@ -319,6 +319,7 @@ local function Evaluate()
 	if not active then
 		active = true
 		Keys.Request()
+		Friends.Request()
 		-- The suggestion list starts out shown until the search text first changes.
 		LFGListSearchPanel_UpdateAutoComplete(LFGListFrame.SearchPanel)
 	end
@@ -524,6 +525,13 @@ local function Install()
 	LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnMouseDown", OnStartGroupPress)
 	LFGListFrame.CategorySelection.StartGroupButton:HookScript("OnClick", OnStartGroupClick)
 	hooksecurefunc("LFGListSearchPanel_DoSearch", SearchPane.OnSearchStarted)
+	-- Puts Delist back at its place on Blizzard's panel each time the group or the
+	-- listing changes. Waiting for the next redraw would show it jump there and back.
+	hooksecurefunc("LFGListApplicationViewer_UpdateInfo", function()
+		if active then
+			BorrowWidgets()
+		end
+	end)
 	-- Sets the window back to the base width on every tab change.
 	hooksecurefunc("PVEFrame_ShowFrame", Evaluate)
 	LFGListFrame:HookScript("OnShow", Evaluate)

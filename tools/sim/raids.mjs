@@ -212,13 +212,25 @@ export default async (S, run) => {
   step('secure FLFG_DEMO.locked = false');
   click('LFGListFrame.SearchPanel.BackButton');
 
-  // Listed, in a party of 4: applicants by item level, and any role has room
+  // Listed, in a party of 4: applicants from oldest to newest, and any role has room
   step('group 3'); select(3, 1); find();
   step('secure FLFG_DEMO.applications = {} FLFG_DEMO.ListRaid(3012)'); step('wait 0.5');
   const card = `${NS}.Applicants.Card`;
   step(`expect ${NS}:IsVisible() and ${card}.Counts:IsShown() and not ${card}.Slots[1]:IsShown() and ${card}.Need:GetText() == "4 of 30 players"`);
   step(`expect ${applicant(1)}.data.applicant.fits and ${applicant(5)}.data.applicant.fits`);
   step(`expect ${applicant(1)}:GetTop() > ${applicant(5)}:GetTop() and ${applicant(1)}.Members[1].Rating:GetText() == "684"`);
+  // Blizzard moves Delist on every change of the group; it must be back in the same frame
+  const viewer = 'LFGListFrame.ApplicationViewer';
+  step(`secure FLFG_DELIST = { ${viewer}.RemoveEntryButton:GetLeft(), ${viewer}.RemoveEntryButton:GetBottom() }`);
+  step(`secure LFGListApplicationViewer_UpdateInfo(${viewer}) FLFG_DELIST_MOVED = ${viewer}.RemoveEntryButton:GetLeft() ~= FLFG_DELIST[1] or ${viewer}.RemoveEntryButton:GetBottom() ~= FLFG_DELIST[2]`);
+  step(`expect not FLFG_DELIST_MOVED and select(2, ${viewer}.RemoveEntryButton:GetPoint(1)) == ${card}`);
+  // The game's order counts, not the item level or the ID, and new ones are last
+  const order = () => [1, 2, 3, 4, 5, 6].map(id => `{ ${id}, ${applicant(id)}:GetTop() }`).join(', ');
+  const expectOrder = ids => { step(`secure local rows = { ${order()} } table.sort(rows, function(a, b) return a[2] > b[2] end) FLFG_ORDER = "" for _, row in ipairs(rows) do FLFG_ORDER = FLFG_ORDER .. row[1] end`); step(`expect FLFG_ORDER == "${ids}"`); };
+  expectOrder('123456');
+  step('secure for id, order in ipairs({ 4, 6, 1, 5, 2, 3 }) do FLFG_DEMO.applicants[id].displayOrderID = order end FLFG_DEMO.applicants[3].isNew = true FLFG_FIRE("LFG_LIST_APPLICANT_LIST_UPDATED")'); step('wait 0.3');
+  expectOrder('561423');
+  step('secure for id, applicant in ipairs(FLFG_DEMO.applicants) do applicant.displayOrderID, applicant.isNew = id, false end FLFG_FIRE("LFG_LIST_APPLICANT_LIST_UPDATED")'); step('wait 0.3');
   shot('raid-9-applicants.png');
   // The sixth player: first to a raid, as Blizzard asks
   click(`${applicant(4)}.Invite`);
