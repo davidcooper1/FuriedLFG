@@ -18,6 +18,8 @@ ns.Friends = Friends
 
 local BNET_LIFETIME = 30 -- seconds before friends are read again
 local QUICK_JOIN_LIFETIME = 10 -- names can arrive late, without an event
+local BNET_DELAY = 1 -- seconds from a change to a Battle.net friend until they are read again
+local BNET_RESULTS_INTERVAL = 5 -- at least this long between reading all groups again for that
 local NAME_RETRY_DELAY = 1 -- seconds before missing names are read again
 local MAX_NAME_RETRIES = 5 -- each time the split pane opens
 local COMMUNITY_TIMEOUT = 10 -- seconds to wait for a member list
@@ -69,7 +71,13 @@ end
 -- Battle.net ----------------------------------------------------------------
 
 local bnetCharacters, bnetReadAt
-local isBNetIncomplete = false -- the game did not have every character yet
+
+-- The list starts with all favorites, also those who are offline. After them come
+-- the others who are online, and then the rest.
+local function GetLastOnlineIndex()
+	local _, online, favorites, onlineFavorites = BNGetNumFriends()
+	return (favorites or 0) + (online or 0) - (onlineFavorites or 0)
+end
 
 -- Online characters of Battle.net friends, by name.
 local function GetBNetCharacters()
@@ -77,9 +85,7 @@ local function GetBNetCharacters()
 		return bnetCharacters
 	end
 	bnetCharacters, bnetReadAt = {}, GetTime()
-	local _, online = BNGetNumFriends()
-	isBNetIncomplete = (online or 0) == 0
-	for friendIndex = 1, online or 0 do
+	for friendIndex = 1, GetLastOnlineIndex() do
 		local account = C_BattleNet.GetFriendAccountInfo(friendIndex)
 		for accountIndex = 1, account and C_BattleNet.GetFriendNumGameAccounts(friendIndex) or 0 do
 			local game = C_BattleNet.GetFriendGameAccountInfo(friendIndex, accountIndex)
@@ -87,8 +93,6 @@ local function GetBNetCharacters()
 				local short, full = Split(game.characterName, game.realmName)
 				if short then
 					Add(bnetCharacters, short, { full = full, name = account.accountName, account = account.accountName, tag = account.battleTag, class = game.classFilename })
-				else
-					isBNetIncomplete = true
 				end
 			end
 		end
@@ -176,6 +180,20 @@ end
 
 -- Friend and guild lists ----------------------------------------------------
 
+-- Notes what the game knows before and after Blizzard's own window opens.
+local watched = {}
+local function WatchBlizzardList()
+	for _, frame in ipairs({ FriendsFrame or false, SocialUIFrame or false }) do
+		if frame and not watched[frame] then
+			watched[frame] = true
+			frame:HookScript("OnShow", function()
+				Friends.LogState("Blizzard's list opened")
+				C_Timer.After(1, function() Friends.LogState("1 second after that") end)
+			end)
+		end
+	end
+end
+
 local isGuildAsked = false
 
 -- The game only sends the character friends and the guild roster when asked, as
@@ -191,6 +209,9 @@ function Friends.Request()
 		C_GuildInfo.GuildRoster()
 	end
 	ns.Log("asked for the friend and guild lists")
+	WatchBlizzardList()
+	Friends.LogState("split pane opened")
+	C_Timer.After(3, function() Friends.LogState("3 seconds after that") end)
 end
 
 -- Reads everything again that depends on who is a friend.
@@ -202,6 +223,73 @@ local function OnListsChanged(event)
 		ns.Log("friends are read again after " .. event)
 		ns.Refresh()
 	end
+end
+
+-- The game sends Battle.net friends bit by bit, after login most of all, and
+-- which groups have one can change with it. The event comes often, so this waits
+-- a little, and reads all groups again less often than the friends.
+local isBNetWaiting, areResultsOld, resultsForgottenAt = false, false, 0
+
+local function OnBNetChanged()
+	areResultsOld = true
+	if not ns.IsSplitActive() then
+		areResultsOld, bnetCharacters = false, nil
+		Data.ForgetResults()
+		return
+	end
+	if isBNetWaiting then
+		return
+	end
+	isBNetWaiting = true
+	C_Timer.After(BNET_DELAY, function()
+		isBNetWaiting, bnetCharacters = false, nil
+		Friends.ForgetQuickJoin()
+		if GetTime() - resultsForgottenAt >= BNET_RESULTS_INTERVAL then
+			areResultsOld, resultsForgottenAt = false, GetTime()
+			Data.ForgetResults()
+			Friends.LogState("Battle.net friends changed")
+		end
+		if ns.IsSplitActive() then
+			ns.Refresh()
+		end
+		if areResultsOld then
+			OnBNetChanged()
+		end
+	end)
+end
+
+-- With /flfg debug on: how much the game knows of the friends now. Only numbers.
+function Friends.LogState(reason)
+	if not (ns.db and ns.db.debug) then
+		return
+	end
+	local total, online, favorites, onlineFavorites = BNGetNumFriends()
+	local unnamed, untagged, inWoW, noCharacter = 0, 0, 0, 0
+	for friendIndex = 1, total or 0 do
+		local account = C_BattleNet.GetFriendAccountInfo(friendIndex)
+		unnamed = unnamed + ((not account or (account.accountName or "") == "") and 1 or 0)
+		untagged = untagged + ((not account or (account.battleTag or "") == "") and 1 or 0)
+		for accountIndex = 1, C_BattleNet.GetFriendNumGameAccounts(friendIndex) or 0 do
+			local game = C_BattleNet.GetFriendGameAccountInfo(friendIndex, accountIndex)
+			if game and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID then
+				inWoW = inWoW + 1
+				noCharacter = noCharacter + (Split(game.characterName) and 0 or 1)
+			end
+		end
+	end
+	local groups, bnet, character, guild = 0, 0, 0, 0
+	if not Data.IsHidden() then
+		for _, resultID in ipairs(select(2, C_LFGList.GetFilteredSearchResults()) or {}) do
+			local info = C_LFGList.GetSearchResultInfo(resultID)
+			if info and not Data.IsSecret(info.numBNetFriends) then
+				groups = groups + 1
+				bnet, character, guild = bnet + (info.numBNetFriends or 0), character + (info.numCharFriends or 0), guild + (info.numGuildMates or 0)
+			end
+		end
+	end
+	ns.Log(("friends, %s: Battle.net %d, online %d, favorites %d, of them online %d; without a name %d, without a tag %d; in WoW %d, of them without a character %d; WoW friends %d; %d groups with %d Battle.net friends, %d WoW friends, %d guild members"):format(
+		reason, total or 0, online or 0, favorites or 0, onlineFavorites or 0, unnamed, untagged, inWoW, noCharacter,
+		C_FriendList.GetNumFriends() or 0, groups, bnet, character, guild))
 end
 
 -- Own group -----------------------------------------------------------------
@@ -629,12 +717,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 			isGuildAsked = false
 			OnListsChanged(event)
 		end
-	elseif isBNetIncomplete then
-		-- Also comes often, so only while a friend's character was missing.
-		isBNetIncomplete = false
-		bnetCharacters = nil
-		if ns.IsSplitActive() then
-			ns.Refresh()
-		end
+	else
+		OnBNetChanged()
 	end
 end)
