@@ -290,7 +290,34 @@ function UI.FriendIcon(parent)
 	return icon
 end
 
--- A dungeon's icon in the frame of the Mythic+ window. Shows initials when the
+-- How many players of each role a raid group has: icon and number, three times.
+function UI.RoleCounts(parent, size)
+	local counts = CreateFrame("Frame", nil, parent)
+	local width = size + 18
+	counts:SetSize(3 * width, size)
+	counts.Numbers = {}
+	for index, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
+		local icon = counts:CreateTexture(nil, "ARTWORK")
+		icon:SetAtlas(GetMicroIconForRole(role))
+		icon:SetSize(size, size)
+		icon:SetPoint("LEFT", index * width - size, 0)
+		local number = UI.Text(counts, "GameFontHighlightSmall", nil, "RIGHT")
+		number:SetPoint("RIGHT", icon, "LEFT", -2, 0)
+		counts.Numbers[role] = number
+	end
+	function counts:SetCounts(numbers)
+		for role, text in pairs(self.Numbers) do
+			local number = numbers[role] or 0
+			text:SetText(number)
+			text:SetTextColor(UI.Color(number > 0 and "white" or "muted"))
+		end
+	end
+	return counts
+end
+
+local FULL_TEXTURE = { 0, 1, 0, 1 }
+
+-- A dungeon's or raid's icon in the frame of the Mythic+ window. Shows initials when the
 -- game has no icon for it.
 function UI.DungeonIcon(parent, size)
 	local icon = CreateFrame("Frame", nil, parent)
@@ -301,17 +328,28 @@ function UI.DungeonIcon(parent, size)
 	icon.Frame = icon:CreateTexture(nil, "BORDER")
 	icon.Frame:SetAllPoints()
 	icon.Frame:SetAtlas("ChallengeMode-DungeonIconFrame")
+	icon.Symbol = icon:CreateTexture(nil, "ARTWORK") -- on top of the picture
+	icon.Symbol:SetPoint("CENTER")
+	icon.Symbol:SetSize(size * 0.65, size * 0.65)
 	icon.Short = icon:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	icon.Short:SetPoint("CENTER")
 	function icon:SetDungeon(dungeon)
-		local texture = dungeon and dungeon.texture
-		if texture and texture ~= 0 then
+		local texture, atlas = dungeon and dungeon.texture, dungeon and dungeon.atlas
+		local hasPicture = texture and texture ~= 0
+		if hasPicture then
 			self.Texture:SetTexture(texture)
-			self.Short:SetText("")
+			self.Texture:SetTexCoord(unpack(dungeon.coords or FULL_TEXTURE))
 		else
 			self.Texture:SetColorTexture(0, 0, 0, 0.6)
-			self.Short:SetText(dungeon and dungeon.short or "")
 		end
+		-- Darker behind a symbol, so that it stands out
+		local shade = hasPicture and atlas and 0.6 or 1
+		self.Texture:SetVertexColor(shade, shade, shade)
+		self.Symbol:SetShown(atlas ~= nil)
+		if atlas then
+			self.Symbol:SetAtlas(atlas)
+		end
+		self.Short:SetText(not hasPicture and not atlas and dungeon and dungeon.short or "")
 	end
 	return icon
 end

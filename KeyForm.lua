@@ -14,8 +14,11 @@ local addonName, ns = ...
 --
 -- The game can write one title itself: that of the player's own key. For other
 -- keys the player types it.
+--
+-- A "key" can also be a season dungeon at another difficulty (Keys.FromDungeon)
+-- and, while the split pane shows raids, a raid at one difficulty (Keys.FromRaid).
 
-local UI, Data, Keys = ns.UI, ns.Data, ns.Keys
+local UI, Data, Keys, Raids = ns.UI, ns.Data, ns.Keys, ns.Raids
 local KeyForm = {}
 ns.KeyForm = KeyForm
 
@@ -62,7 +65,7 @@ local function CreateListing()
 		ShowError(problem)
 		return
 	end
-	local category = C_LFGList.GetLfgCategoryInfo(GROUP_FINDER_CATEGORY_ID_DUNGEONS)
+	local category = C_LFGList.GetLfgCategoryInfo(Data.GetCategory())
 	local activity = C_LFGList.GetActivityInfoTable(form.selectedActivity)
 	local created = C_LFGList.CreateListing({
 		activityIDs = { form.selectedActivity },
@@ -76,6 +79,12 @@ local function CreateListing()
 	end
 end
 
+-- Whether the game writes the title: for my own key, and for anything but a key when
+-- the text fields are locked because the account has no authenticator.
+local function HasGameTitle(key)
+	return key.isOwn or (key.isRaid or key.notKey) and IsActivityLockedForCustomText(Data.GetCategory(), key.activityID)
+end
+
 -- Fills in the title of my own key. For another key, removes a title that was
 -- filled in for mine. What the player typed stays.
 local function UpdateTitle(key)
@@ -84,10 +93,38 @@ local function UpdateTitle(key)
 		return
 	end
 	titleEdited = false
-	if key.isOwn then
+	if HasGameTitle(key) then
 		C_LFGList.SetEntryTitle(key.activityID, key.groupID, nil, Enum.LFGEntryGeneralPlaystyle.None)
 	elseif name:GetText() ~= "" and description.EditBox:GetText() == "" then
 		C_LFGList.ClearCreationTextFields() -- clears both fields
+	end
+end
+
+-- The difficulties of a dungeon or raid.
+local function GetChoices(dungeon)
+	return Data.IsRaid() and dungeon.choices or Data.GetDungeonChoices(dungeon)
+end
+
+local function GetDifficulty(key)
+	return key.difficulty or not key.isRaid and key.dungeon and Data.MYTHIC_PLUS or nil
+end
+
+local function SelectChoice(dungeon, choice)
+	KeyForm.Select(Data.IsRaid() and Keys.FromRaid(choice) or Keys.FromDungeon(dungeon, choice))
+end
+
+-- Keeps the difficulty if the dungeon or raid has it. Otherwise a dungeon is listed
+-- for Mythic+ and a raid at its first difficulty.
+local function SelectDungeon(dungeon)
+	local choices = GetChoices(dungeon)
+	local selected = choices[Data.IsRaid() and 1 or #choices]
+	for _, choice in ipairs(choices) do
+		if form.key and choice.difficulty and choice.difficulty == GetDifficulty(form.key) then
+			selected = choice
+		end
+	end
+	if selected then
+		SelectChoice(dungeon, selected)
 	end
 end
 
@@ -106,8 +143,10 @@ function KeyForm.Select(key, keepTitle)
 	form.key = key
 	-- Blizzard's fields look these up two levels above them.
 	form.selectedActivity = Keys.GetActivity(key)
-	form.selectedCategory = GROUP_FINDER_CATEGORY_ID_DUNGEONS
+	form.selectedCategory = Data.GetCategory()
 	form.Dungeon:GenerateMenu()
+	form.Difficulty:GenerateMenu()
+	form.Difficulty:SetEnabled(key.dungeon ~= nil and #GetChoices(key.dungeon) > 1)
 	form.List:Enable()
 	if not keepTitle then
 		UpdateTitle(key)
@@ -119,18 +158,34 @@ function KeyForm.Select(key, keepTitle)
 	ns.Time("the key page", ns.UpdateFirstTab)
 end
 
--- Opens the page on my own key. Without one, no dungeon is selected.
+-- The raid that Blizzard's form has selected after Start a Group, else my first
+-- lockout with bosses left.
+local function GetFirstRaid()
+	local choice = ns.IsStartingGroup() and Raids.GetChoice(LFGListFrame.EntryCreation.selectedActivity)
+	if choice then
+		return Keys.FromRaid(choice)
+	end
+	for _, mine in ipairs(Raids.GetMyLockouts()) do
+		if mine.lockout.numDefeated < mine.lockout.numBosses then
+			return Keys.FromRaid(mine.choice)
+		end
+	end
+end
+
+-- Opens the page on my own key or a raid. Without one, nothing is selected.
 function KeyForm.Open()
-	local key = Keys.GetOwnKey() or {}
+	local isRaid = Data.IsRaid()
+	local key = isRaid and GetFirstRaid() or not isRaid and Keys.GetOwnKey() or {}
 	-- After Start a Group, Blizzard's form has just filled in the title of my
 	-- key. It has to stay: the game ignores a second try in the same click.
-	local hasTitle = ns.IsStartingGroup() and key.isOwn
+	local hasTitle = ns.IsStartingGroup() and key.activityID and HasGameTitle(key)
 		and LFGListFrame.EntryCreation.selectedActivity == key.activityID
 	if not hasTitle then
 		C_LFGList.ClearCreationTextFields()
 	end
 	titleEdited = false
-	form.NotKey:SetShown(ns.IsStartingGroup())
+	form.MoreOptions:SetShown(ns.IsStartingGroup())
+	form.Dungeon:SetDefaultText(isRaid and "Select a raid..." or "Select a dungeon...")
 	form:Show()
 	KeyForm.Select(key, hasTitle)
 end
@@ -179,25 +234,61 @@ function KeyForm.Create(parent)
 	end)
 	form.Back:SetPoint("TOPLEFT", 6, -5)
 
-	-- For normal, heroic and mythic dungeons. Only after Start a Group, because
-	-- Blizzard's form is then already open, behind the split pane.
-	form.NotKey = UI.ActionButton(form, "Not a key?", 90, OpenBlizzardForm)
-	form.NotKey:SetPoint("LEFT", form.Back, "RIGHT", 4, 0)
+	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
+	form.List:SetPoint("TOPRIGHT", -6, -5)
+	UI.Tooltip(form.List, GetHint)
+
+	form.Style = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
+	form.Style:SetPoint("LEFT", form.Back, "RIGHT", 6, 0)
+	form.Style:SetPoint("RIGHT", form.List, "LEFT", -6, 0)
+	form.Style:SetDefaultText("Playstyle...")
+	form.Style:SetupMenu(function(_, root)
+		for index, name in ipairs(PLAYSTYLES) do
+			root:CreateRadio(_G["GROUP_FINDER_GENERAL_PLAYSTYLE" .. index],
+				function(value) return playstyle == value end,
+				function(value) playstyle = value end,
+				Enum.LFGEntryGeneralPlaystyle[name])
+		end
+	end)
+
+	form.Difficulty = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
+	form.Difficulty:SetPoint("RIGHT", form, "TOPRIGHT", -8, -46)
+	form.Difficulty:SetWidth(108)
+	form.Difficulty:SetDefaultText("Difficulty...")
+	form.Difficulty:SetupMenu(function(_, root)
+		local dungeon = form.key and form.key.dungeon
+		for _, choice in ipairs(dungeon and GetChoices(dungeon) or {}) do
+			-- World bosses have no difficulty
+			if choice.difficulty then
+				root:CreateRadio(choice.label,
+					function(value) return form.key ~= nil and GetDifficulty(form.key) == value.difficulty end,
+					function(value) SelectChoice(dungeon, value) end,
+					choice)
+			end
+		end
+	end)
 
 	form.Dungeon = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
 	form.Dungeon:SetPoint("LEFT", form, "TOPLEFT", 8, -46)
-	form.Dungeon:SetWidth(190)
+	form.Dungeon:SetPoint("RIGHT", form.Difficulty, "LEFT", -6, 0)
 	form.Dungeon:SetDefaultText("Select a dungeon...")
+	form.Dungeon:SetSelectionText(function()
+		return form.key and form.key.dungeon and form.key.dungeon.name or nil
+	end)
 	form.Dungeon:SetupMenu(function(_, root)
-		for _, dungeon in ipairs(Data.GetSeasonDungeons()) do
+		for _, dungeon in ipairs(Data.IsRaid() and Raids.GetAll() or Data.GetSeasonDungeons()) do
 			root:CreateRadio(dungeon.name,
 				function(value) return form.key ~= nil and form.key.dungeon == value end,
-				function(value)
-					KeyForm.Select({ id = "dungeon", dungeon = value, dungeonName = value.name })
-				end,
+				SelectDungeon,
 				dungeon)
 		end
 	end)
+
+	-- For other dungeons, or an item level or rating. Only after Start a Group, because
+	-- Blizzard's form is then already open, behind the split pane.
+	form.MoreOptions = UI.ActionButton(form, "More options", 100, OpenBlizzardForm)
+	form.MoreOptions:SetPoint("TOPRIGHT", -6, -61)
+	form.MoreOptions:SetHeight(18)
 
 	CreateLabel(LFG_LIST_TITLE, -66)
 	form.NameAnchor = CreateFrame("Frame", nil, form)
@@ -210,23 +301,6 @@ function KeyForm.Create(parent)
 	form.DescriptionAnchor:SetPoint("TOPLEFT", 13, -112)
 	form.DescriptionAnchor:SetPoint("TOPRIGHT", -13, -112)
 	form.DescriptionAnchor:SetHeight(46)
-
-	form.Style = CreateFrame("DropdownButton", nil, form, "WowStyle1DropdownTemplate")
-	form.Style:SetPoint("LEFT", form.Dungeon, "RIGHT", 6, 0)
-	form.Style:SetPoint("RIGHT", form, "TOPRIGHT", -8, -46)
-	form.Style:SetDefaultText("Playstyle...")
-	form.Style:SetupMenu(function(_, root)
-		for index, name in ipairs(PLAYSTYLES) do
-			root:CreateRadio(_G["GROUP_FINDER_GENERAL_PLAYSTYLE" .. index],
-				function(value) return playstyle == value end,
-				function(value) playstyle = value end,
-				Enum.LFGEntryGeneralPlaystyle[name])
-		end
-	end)
-
-	form.List = UI.ActionButton(form, LIST_GROUP, 106, CreateListing)
-	form.List:SetPoint("TOPRIGHT", -6, -5)
-	UI.Tooltip(form.List, GetHint)
 
 	GetFields():HookScript("OnTextChanged", function(_, userInput)
 		if form.key then

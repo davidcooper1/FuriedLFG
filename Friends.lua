@@ -18,6 +18,10 @@ ns.Friends = Friends
 
 local BNET_LIFETIME = 30 -- seconds before friends are read again
 local QUICK_JOIN_LIFETIME = 10 -- names can arrive late, without an event
+local BNET_DELAY = 1 -- seconds from a change to a Battle.net friend until they are read again
+local BNET_RESULTS_INTERVAL = 5 -- at least this long between reading all groups again for that
+local NAME_RETRY_DELAY = 1 -- seconds before missing names are read again
+local MAX_NAME_RETRIES = 5 -- each time the split pane opens
 local COMMUNITY_TIMEOUT = 10 -- seconds to wait for a member list
 local MEMBERS_PER_FRAME = 25 -- of a community
 
@@ -68,14 +72,20 @@ end
 
 local bnetCharacters, bnetReadAt
 
+-- The list starts with all favorites, also those who are offline. After them come
+-- the others who are online, and then the rest.
+local function GetLastOnlineIndex()
+	local _, online, favorites, onlineFavorites = BNGetNumFriends()
+	return (favorites or 0) + (online or 0) - (onlineFavorites or 0)
+end
+
 -- Online characters of Battle.net friends, by name.
 local function GetBNetCharacters()
 	if bnetCharacters and GetTime() - bnetReadAt < BNET_LIFETIME then
 		return bnetCharacters
 	end
 	bnetCharacters, bnetReadAt = {}, GetTime()
-	local _, online = BNGetNumFriends()
-	for friendIndex = 1, online or 0 do
+	for friendIndex = 1, GetLastOnlineIndex() do
 		local account = C_BattleNet.GetFriendAccountInfo(friendIndex)
 		for accountIndex = 1, account and C_BattleNet.GetFriendNumGameAccounts(friendIndex) or 0 do
 			local game = C_BattleNet.GetFriendGameAccountInfo(friendIndex, accountIndex)
@@ -93,6 +103,7 @@ end
 -- Quick Join ----------------------------------------------------------------
 
 local quickJoinGroups, quickJoinReadAt
+local nameRetries, isRetryWaiting = 0, false
 
 -- How the player knows someone, in the order of Blizzard's Quick Join list. The
 -- kind is nil for a stranger.
@@ -119,6 +130,22 @@ function Friends.ForgetQuickJoin()
 	quickJoinGroups = nil
 end
 
+-- The game looks up a player it has not seen yet when asked for the name, and
+-- has no event for the answer. So this reads them again a little later.
+local function RetryNames()
+	if isRetryWaiting or nameRetries >= MAX_NAME_RETRIES then
+		return
+	end
+	nameRetries, isRetryWaiting = nameRetries + 1, true
+	C_Timer.After(NAME_RETRY_DELAY, function()
+		isRetryWaiting = false
+		if ns.IsSplitActive() then
+			Friends.ForgetQuickJoin()
+			ns.Refresh()
+		end
+	end)
+end
+
 -- The premade groups in Quick Join, joinable or not, as { id, partyGUID, people, numFriends }, and
 -- whether they were read just now. Community members do not count as friends.
 function Friends.GetQuickJoinGroups()
@@ -138,6 +165,9 @@ function Friends.GetQuickJoinGroups()
 			for _, member in ipairs(C_SocialQueue.GetGroupMembers(partyGUID) or {}) do
 				local person = member.guid ~= UnitGUID("player") and ReadPerson(member.guid, member.clubId)
 				if person and person.kind then
+					if not person.name or person.name == "" then
+						RetryNames()
+					end
 					tinsert(group.people, person)
 					group.numFriends = group.numFriends + (person.kind ~= "community" and 1 or 0)
 				end
@@ -148,17 +178,131 @@ function Friends.GetQuickJoinGroups()
 	return quickJoinGroups, true
 end
 
+-- Friend and guild lists ----------------------------------------------------
+
+-- Notes what the game knows before and after Blizzard's own window opens.
+local watched = {}
+local function WatchBlizzardList()
+	for _, frame in ipairs({ FriendsFrame or false, SocialUIFrame or false }) do
+		if frame and not watched[frame] then
+			watched[frame] = true
+			frame:HookScript("OnShow", function()
+				Friends.LogState("Blizzard's list opened")
+				C_Timer.After(1, function() Friends.LogState("1 second after that") end)
+			end)
+		end
+	end
+end
+
+local isGuildAsked = false
+
+-- The game only sends the character friends and the guild roster when asked, as
+-- Blizzard's friends list does when it opens. Until then it does not know every
+-- friend in a group. Called each time the split pane opens.
+function Friends.Request()
+	nameRetries = 0
+	if C_FriendList.IsLegacyFriendSystemEnabled() then
+		C_FriendList.ShowFriends()
+	end
+	if IsInGuild() then
+		isGuildAsked = true
+		C_GuildInfo.GuildRoster()
+	end
+	ns.Log("asked for the friend and guild lists")
+	WatchBlizzardList()
+	Friends.LogState("split pane opened")
+	C_Timer.After(3, function() Friends.LogState("3 seconds after that") end)
+end
+
+-- Reads everything again that depends on who is a friend.
+local function OnListsChanged(event)
+	bnetCharacters = nil
+	Friends.ForgetQuickJoin()
+	Data.ForgetResults()
+	if ns.IsSplitActive() then
+		ns.Log("friends are read again after " .. event)
+		ns.Refresh()
+	end
+end
+
+-- The game sends Battle.net friends bit by bit, after login most of all, and
+-- which groups have one can change with it. The event comes often, so this waits
+-- a little, and reads all groups again less often than the friends.
+local isBNetWaiting, areResultsOld, resultsForgottenAt = false, false, 0
+
+local function OnBNetChanged()
+	areResultsOld = true
+	if not ns.IsSplitActive() then
+		areResultsOld, bnetCharacters = false, nil
+		Data.ForgetResults()
+		return
+	end
+	if isBNetWaiting then
+		return
+	end
+	isBNetWaiting = true
+	C_Timer.After(BNET_DELAY, function()
+		isBNetWaiting, bnetCharacters = false, nil
+		Friends.ForgetQuickJoin()
+		if GetTime() - resultsForgottenAt >= BNET_RESULTS_INTERVAL then
+			areResultsOld, resultsForgottenAt = false, GetTime()
+			Data.ForgetResults()
+			Friends.LogState("Battle.net friends changed")
+		end
+		if ns.IsSplitActive() then
+			ns.Refresh()
+		end
+		if areResultsOld then
+			OnBNetChanged()
+		end
+	end)
+end
+
+-- With /flfg debug on: how much the game knows of the friends now. Only numbers.
+function Friends.LogState(reason)
+	if not (ns.db and ns.db.debug) then
+		return
+	end
+	local total, online, favorites, onlineFavorites = BNGetNumFriends()
+	local unnamed, untagged, inWoW, noCharacter = 0, 0, 0, 0
+	for friendIndex = 1, total or 0 do
+		local account = C_BattleNet.GetFriendAccountInfo(friendIndex)
+		unnamed = unnamed + ((not account or (account.accountName or "") == "") and 1 or 0)
+		untagged = untagged + ((not account or (account.battleTag or "") == "") and 1 or 0)
+		for accountIndex = 1, C_BattleNet.GetFriendNumGameAccounts(friendIndex) or 0 do
+			local game = C_BattleNet.GetFriendGameAccountInfo(friendIndex, accountIndex)
+			if game and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID then
+				inWoW = inWoW + 1
+				noCharacter = noCharacter + (Split(game.characterName) and 0 or 1)
+			end
+		end
+	end
+	local groups, bnet, character, guild = 0, 0, 0, 0
+	if not Data.IsHidden() then
+		for _, resultID in ipairs(select(2, C_LFGList.GetFilteredSearchResults()) or {}) do
+			local info = C_LFGList.GetSearchResultInfo(resultID)
+			if info and not Data.IsSecret(info.numBNetFriends) then
+				groups = groups + 1
+				bnet, character, guild = bnet + (info.numBNetFriends or 0), character + (info.numCharFriends or 0), guild + (info.numGuildMates or 0)
+			end
+		end
+	end
+	ns.Log(("friends, %s: Battle.net %d, online %d, favorites %d, of them online %d; without a name %d, without a tag %d; in WoW %d, of them without a character %d; WoW friends %d; %d groups with %d Battle.net friends, %d WoW friends, %d guild members"):format(
+		reason, total or 0, online or 0, favorites or 0, onlineFavorites or 0, unnamed, untagged, inWoW, noCharacter,
+		C_FriendList.GetNumFriends() or 0, groups, bnet, character, guild))
+end
+
 -- Own group -----------------------------------------------------------------
 
 -- The members of the player's own group by GUID, in the same form, and the
 -- number of friends. The game does not flag friends in the own listing.
 function Friends.GetOwnGroup()
 	local people, numFriends = {}, 0
-	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
-		local guid = UnitGUID(index == 0 and "player" or "party" .. index)
+	for _, unit in ipairs(Data.GetOwnUnits()) do
+		local guid = UnitGUID(unit)
 		if guid and not Data.IsSecret(guid) then
 			local person = ReadPerson(guid)
-			if index == 0 then
+			if guid == UnitGUID("player") then
 				person.kind = "self"
 			elseif person.kind then
 				numFriends = numFriends + 1
@@ -171,8 +315,7 @@ end
 
 -- "Name-Realm" of the leader of the player's group, or nil.
 function Friends.GetOwnLeader()
-	for index = 0, GetNumSubgroupMembers(LE_PARTY_CATEGORY_HOME) do
-		local unit = index == 0 and "player" or "party" .. index
+	for _, unit in ipairs(Data.GetOwnUnits()) do
 		if not IsInGroup(LE_PARTY_CATEGORY_HOME) or UnitIsGroupLeader(unit, LE_PARTY_CATEGORY_HOME) then
 			local guid = UnitGUID(unit)
 			return guid and not Data.IsSecret(guid) and ReadPerson(guid).full or nil
@@ -377,6 +520,7 @@ end
 -- The first match counts: Battle.net, character friend, guild, community. Only
 -- a Battle.net friend has a tooltip, with the account's name.
 function Friends.Read(result)
+	Data.LoadMembers(result)
 	-- Only groups that the game says have friends are searched for them. The own
 	-- group is read from the party, and the game's list of guild members in it has
 	-- the player too.
@@ -482,6 +626,23 @@ function Friends.Read(result)
 	result.otherFriends = #others > 0 and table.concat(others, ", ") or nil
 end
 
+-- The names of all friends in a group that was read, for raids, where the players
+-- have no line of their own. Community members are not among them. Nil if none.
+function Friends.GetNames(result)
+	local names = {}
+	for _, member in ipairs(result.members) do
+		local friend = member.friend
+		if friend and COLORS[friend.kind] and friend.kind ~= "community" then
+			local name = Friends.GetName(result, member)
+			tinsert(names, COLORS[friend.kind]:WrapTextInColorCode(friend.tag and name .. " (" .. friend.tag .. ")" or name))
+		end
+	end
+	if result.otherFriends then
+		tinsert(names, result.otherFriends)
+	end
+	return #names > 0 and table.concat(names, ", ") or nil
+end
+
 -- The same for an applicant. Here the game does say who is a friend or a guild
 -- member, but not whether the friend is a Battle.net friend.
 function Friends.GetApplicantFriend(member)
@@ -534,10 +695,29 @@ function Friends.PrintNames(result)
 end
 
 local eventFrame = CreateFrame("Frame")
-eventFrame:RegisterEvent("CLUB_MEMBERS_UPDATED")
-eventFrame:SetScript("OnEvent", function(_, _, clubID)
-	if clubID == waitingFor then
-		waitingFor = nil
-		ReadMembers(clubID)
+for _, event in ipairs({ "CLUB_MEMBERS_UPDATED", "FRIENDLIST_UPDATE", "GUILD_ROSTER_UPDATE",
+	"BN_FRIEND_INFO_CHANGED", "BN_FRIEND_LIST_SIZE_CHANGED", "BN_CONNECTED" }) do
+	eventFrame:RegisterEvent(event)
+end
+eventFrame:SetScript("OnEvent", function(_, event, ...)
+	if event == "CLUB_MEMBERS_UPDATED" then
+		local clubID = ...
+		if clubID == waitingFor then
+			waitingFor = nil
+			ReadMembers(clubID)
+		end
+	elseif event == "FRIENDLIST_UPDATE" then
+		OnListsChanged(event)
+	elseif event == "GUILD_ROSTER_UPDATE" then
+		-- Comes often in a large guild, so only the first answer counts.
+		local canRequest = ...
+		if isGuildAsked and canRequest then
+			C_GuildInfo.GuildRoster() -- the game wants to be asked again
+		elseif isGuildAsked then
+			isGuildAsked = false
+			OnListsChanged(event)
+		end
+	else
+		OnBNetChanged()
 	end
 end)
