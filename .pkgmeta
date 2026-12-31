@@ -2,6 +2,9 @@
 # files, and its Media) plus the license.
 package-as: FuriedLFG
 
+# CurseForge also makes a second, "-nolib" zip without the externals unless told not to.
+enable-nolib-creation: no
+
 externals:
   Libs/LibKeystone: https://github.com/BigWigsMods/LibKeystone.git/LibKeystone
 
